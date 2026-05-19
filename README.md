@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # 🌱 NTOTO NKULU — Application Mobile AgriTech
 
 > Projet de Fin d'Études (PFE) — Génie Logiciel, CFI-CIRAS, Congo-Brazzaville  
@@ -161,3 +162,7 @@ RLS (Row Level Security) activé — chaque utilisateur ne voit que ses données
 ---
 
 *Développé dans le cadre du PFE — Génie Logiciel, CFI-CIRAS — Congo-Brazzaville, 2025*
+=======
+# NTONTO-NKULU-version-1
+Application de collecte des données du sol
+>>>>>>> 2c7820b8696a4eaf2982790cf63cb062f9a03e16
