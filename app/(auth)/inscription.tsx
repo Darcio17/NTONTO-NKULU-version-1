@@ -1,6 +1,4 @@
 // app/(auth)/inscription.tsx
-// Page d'inscription — même style glassmorphism que la connexion
-
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
@@ -12,75 +10,108 @@ import { useDispatch, useSelector } from 'react-redux';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { inscription, viderErreur } from '../../src/presentation/store/slices/authSlice';
 import { AppDispatch, RootState } from '../../src/presentation/store';
-import { supabase } from '../../src/lib/supabase';
+
+const CULTURES = [
+  { label: 'Maïs', emoji: '🌽' },
+  { label: 'Arachide', emoji: '🥜' },
+  { label: 'Manioc', emoji: '🍠' },
+  { label: 'Tomate', emoji: '🍅' },
+  { label: 'Haricot', emoji: '🫘' },
+  { label: 'Banane', emoji: '🍌' },
+];
+
+const DEPARTEMENTS = [
+  'Brazzaville', 'Pointe-Noire', 'Bouenza', 'Cuvette',
+  'Kouilou', 'Lékoumou', 'Likouala', 'Niari',
+  'Plateaux', 'Pool', 'Sangha',
+];
 
 export default function InscriptionScreen() {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
-
-  // États Redux
   const { chargement, erreur } = useSelector((s: RootState) => s.auth);
 
-  // États locaux du formulaire
-  const [nomComplet, setNomComplet] = useState('');
-  const [email, setEmail] = useState('');
-  const [telephone, setTelephone] = useState('');
-  const [motDePasse, setMotDePasse] = useState('');
-  const [confirmer, setConfirmer] = useState('');
-  const [afficherMDP, setAfficherMDP] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  // Étape actuelle
+  const [etape, setEtape] = useState(1);
 
-  // ── Inscription email/mot de passe ──
+  // Étape 1 — Infos personnelles
+  const [prenom, setPrenom] = useState('');
+  const [nom, setNom] = useState('');
+  const [telephone, setTelephone] = useState('');
+  const [email, setEmail] = useState('');
+  const [motDePasse, setMotDePasse] = useState('');
+  const [afficherMDP, setAfficherMDP] = useState(false);
+
+  // Étape 2 — Exploitation
+  const [departement, setDepartement] = useState('');
+  const [surface, setSurface] = useState('');
+  const [nbParcelles, setNbParcelles] = useState('');
+  const [culturesSelectionnees, setCulturesSelectionnees] = useState<string[]>([]);
+  const [conditionsAcceptees, setConditionsAcceptees] = useState(false);
+
+  const toggleCulture = (label: string) => {
+    setCulturesSelectionnees(prev =>
+      prev.includes(label) ? prev.filter(c => c !== label) : [...prev, label]
+    );
+  };
+
+  // Validation étape 1
+  const validerEtape1 = () => {
+    if (!prenom.trim() || !nom.trim()) {
+      Alert.alert('Champs requis', 'Veuillez entrer votre prénom et nom.');
+      return;
+    }
+    if (!email.trim()) {
+      Alert.alert('Champs requis', 'Veuillez entrer votre email.');
+      return;
+    }
+    if (!motDePasse || motDePasse.length < 6) {
+      Alert.alert('Mot de passe', 'Minimum 6 caractères requis.');
+      return;
+    }
+    setEtape(2);
+  };
+
+  // Soumission finale
   const handleInscription = async () => {
-    // Validation des champs obligatoires
-    if (!nomComplet.trim() || !email.trim() || !motDePasse) {
-      Alert.alert('Champs requis', 'Veuillez remplir tous les champs obligatoires.');
+    if (!conditionsAcceptees) {
+      Alert.alert('Conditions', "Veuillez accepter les conditions d'utilisation.");
       return;
     }
-    // Vérification correspondance mots de passe
-    if (motDePasse !== confirmer) {
-      Alert.alert('Erreur', 'Les mots de passe ne correspondent pas.');
-      return;
-    }
-    // Vérification longueur minimum
-    if (motDePasse.length < 6) {
-      Alert.alert('Trop court', 'Minimum 6 caractères requis.');
-      return;
-    }
-    dispatch(viderErreur()); // Effacer erreur précédente
+
+    console.log('🟡 [INSCRIPTION] Soumission finale');
+    dispatch(viderErreur());
+
     const result = await dispatch(inscription({
       email: email.trim(),
       motDePasse,
-      nomComplet: nomComplet.trim(),
+      nomComplet: `${prenom.trim()} ${nom.trim()}`,
+      telephone: telephone.trim(),
     }));
-    // Si inscription réussie → aller au dashboard
-    if (inscription.fulfilled.match(result)) router.replace('./(tabs)');
-  };
 
-  // ── Inscription Google OAuth ──
-  const handleGoogle = async () => {
-    setGoogleLoading(true);
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: 'ntoto-nkulu://auth/callback' },
-      });
-      if (error) Alert.alert('Erreur Google', error.message);
-    } catch (e: any) {
-      Alert.alert('Erreur', e.message);
-    } finally {
-      setGoogleLoading(false);
+    console.log('📬 [INSCRIPTION] type:', result.type, '| payload:', result.payload);
+
+    if (inscription.fulfilled.match(result)) {
+      console.log('✅ [INSCRIPTION] Succès — redirection connexion');
+      Alert.alert(
+        'Compte créé !',
+        'Votre compte a été créé avec succès. Connectez-vous.',
+        [{ text: 'OK', onPress: () => router.replace('/(auth)/connexion') }]
+      );
+    } else {
+      console.error('❌ [INSCRIPTION] Échec:', result.payload);
     }
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-
-      {/* Fond dégradé identique à la page connexion */}
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <LinearGradient
-        colors={['#0A2342', '#1B5E20', '#0D47A1']}
+        colors={['#0D1B4B', '#0A3D7C', '#1565C0']}
         start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+        end={{ x: 0, y: 1 }}
         style={{ flex: 1 }}
       >
         <ScrollView
@@ -88,212 +119,331 @@ export default function InscriptionScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ── En-tête avec bouton retour et logo ── */}
+          {/* ── En-tête ── */}
           <View style={styles.entete}>
-            {/* Bouton retour vers connexion */}
-            <TouchableOpacity onPress={() => router.back()} style={styles.btnRetour}>
-              <MaterialCommunityIcons name="arrow-left" size={22} color="#fff" />
+            <TouchableOpacity
+              onPress={() => etape === 1 ? router.back() : setEtape(1)}
+              style={styles.btnRetour}
+            >
+              <MaterialCommunityIcons name="arrow-left" size={20} color="#fff" />
             </TouchableOpacity>
-            {/* Logo feuille à droite */}
             <View style={styles.logoBox}>
-              <MaterialCommunityIcons name="leaf" size={28} color="#4CAF50" />
+              <MaterialCommunityIcons
+                name={etape === 1 ? 'leaf' : 'tractor'}
+                size={24}
+                color={etape === 1 ? '#4CAF50' : '#FF9800'}
+              />
             </View>
           </View>
 
-          {/* ── Titre de la page ── */}
-          <View style={styles.titreZone}>
-            <Text style={styles.titre}>Créer un compte</Text>
-            <Text style={styles.sousTitre}>Rejoignez la communauté agricole du Congo</Text>
+          {/* ── Titre ── */}
+          <Text style={styles.titre}>
+            {etape === 1 ? 'Créer un compte' : 'Votre exploitation'}
+          </Text>
+          <Text style={styles.sousTitre}>
+            {etape === 1 ? 'Vos informations personnelles' : 'Quelques infos sur votre ferme'}
+          </Text>
+
+          {/* ── Indicateurs d'étapes ── */}
+          <View style={styles.etapesIndicateur}>
+            <View style={[styles.etapePastille, { backgroundColor: '#4CAF50' }]} />
+            <View style={[styles.etapeLigne, { backgroundColor: etape === 2 ? '#4CAF50' : 'rgba(255,255,255,0.3)' }]} />
+            <View style={[styles.etapePastille, { backgroundColor: etape === 2 ? '#4CAF50' : 'rgba(255,255,255,0.3)' }]} />
           </View>
 
-          {/* ── Carte glassmorphism ── */}
-          <View style={styles.glassCard}>
-
-            {/* Bannière erreur Redux */}
-            {erreur && (
-              <View style={styles.erreurBanner}>
-                <MaterialCommunityIcons name="alert-circle" size={16} color="#FF5252" />
-                <Text style={styles.erreurText}>{erreur}</Text>
-              </View>
-            )}
-
-            {/* ── Bouton Google — fond blanc officiel ── */}
-            <TouchableOpacity
-              style={styles.btnGoogle}
-              onPress={handleGoogle}
-              disabled={googleLoading}
-            >
-              {googleLoading
-                ? <ActivityIndicator color="#4285F4" /> // Spinner bleu Google
-                : (
-                  <>
-                    <Text style={styles.googleG}>G</Text>
-                    <Text style={styles.btnGoogleText}>S'inscrire avec Google</Text>
-                  </>
-                )}
-            </TouchableOpacity>
-
-            {/* Séparateur */}
-            <View style={styles.separateur}>
-              <View style={styles.separateurLigne} />
-              <Text style={styles.separateurText}>ou avec email</Text>
-              <View style={styles.separateurLigne} />
+          {/* ── Bannière erreur ── */}
+          {erreur && (
+            <View style={styles.erreurBanner}>
+              <MaterialCommunityIcons name="alert-circle" size={16} color="#FF5252" />
+              <Text style={styles.erreurText}>{erreur}</Text>
             </View>
+          )}
 
-            {/* ── Champ Nom complet ── */}
-            <View style={styles.champZone}>
-              <Text style={styles.champLabel}>NOM COMPLET *</Text>
-              <View style={styles.champWrap}>
-                <MaterialCommunityIcons
-                  name="account-outline" size={18}
-                  color="rgba(255,255,255,0.4)"
-                  style={{ marginRight: 8 }}
-                />
-                <TextInput
-                  style={styles.champInput}
-                  value={nomComplet}
-                  onChangeText={setNomComplet}
-                  placeholder="Jean-Baptiste Mouyabi"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  autoCapitalize="words"
-                />
+          {/* ══════════════════════════════
+              ÉTAPE 1 — Infos personnelles
+          ══════════════════════════════ */}
+          {etape === 1 && (
+            <View style={styles.formulaire}>
+
+              {/* Prénom + Nom sur la même ligne */}
+              <View style={styles.rangee}>
+                <View style={[styles.champZone, { flex: 1 }]}>
+                  <Text style={styles.champLabel}>PRÉNOM</Text>
+                  <View style={styles.champWrap}>
+                    <TextInput
+                      style={styles.champInput}
+                      value={prenom}
+                      onChangeText={setPrenom}
+                      placeholder="Amara"
+                      placeholderTextColor="rgba(255,255,255,0.35)"
+                      autoCapitalize="words"
+                    />
+                  </View>
+                </View>
+                <View style={{ width: 12 }} />
+                <View style={[styles.champZone, { flex: 1 }]}>
+                  <Text style={styles.champLabel}>NOM</Text>
+                  <View style={styles.champWrap}>
+                    <TextInput
+                      style={styles.champInput}
+                      value={nom}
+                      onChangeText={setNom}
+                      placeholder="Diallo"
+                      placeholderTextColor="rgba(255,255,255,0.35)"
+                      autoCapitalize="words"
+                    />
+                  </View>
+                </View>
               </View>
-            </View>
 
-            {/* ── Champ Email ── */}
-            <View style={styles.champZone}>
-              <Text style={styles.champLabel}>ADRESSE EMAIL *</Text>
-              <View style={styles.champWrap}>
-                <MaterialCommunityIcons
-                  name="email-outline" size={18}
-                  color="rgba(255,255,255,0.4)"
-                  style={{ marginRight: 8 }}
-                />
-                <TextInput
-                  style={styles.champInput}
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="jean@email.com"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            {/* ── Champ Téléphone (optionnel) ── */}
-            <View style={styles.champZone}>
-              <Text style={styles.champLabel}>TÉLÉPHONE</Text>
-              <View style={styles.champWrap}>
-                <MaterialCommunityIcons
-                  name="phone-outline" size={18}
-                  color="rgba(255,255,255,0.4)"
-                  style={{ marginRight: 8 }}
-                />
-                <TextInput
-                  style={styles.champInput}
-                  value={telephone}
-                  onChangeText={setTelephone}
-                  placeholder="+242 06 000 0000"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  keyboardType="phone-pad"
-                />
-              </View>
-            </View>
-
-            {/* ── Champ Mot de passe ── */}
-            <View style={styles.champZone}>
-              <Text style={styles.champLabel}>MOT DE PASSE *</Text>
-              <View style={styles.champWrap}>
-                <MaterialCommunityIcons
-                  name="lock-outline" size={18}
-                  color="rgba(255,255,255,0.4)"
-                  style={{ marginRight: 8 }}
-                />
-                <TextInput
-                  style={[styles.champInput, { flex: 1 }]}
-                  value={motDePasse}
-                  onChangeText={setMotDePasse}
-                  placeholder="Min. 6 caractères"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  secureTextEntry={!afficherMDP}
-                />
-                {/* Bouton œil */}
-                <TouchableOpacity onPress={() => setAfficherMDP(v => !v)} style={{ padding: 4 }}>
-                  <MaterialCommunityIcons
-                    name={afficherMDP ? 'eye-off' : 'eye'}
-                    size={18} color="rgba(255,255,255,0.5)"
+              {/* Téléphone */}
+              <View style={styles.champZone}>
+                <Text style={styles.champLabel}>TÉLÉPHONE</Text>
+                <View style={styles.champWrap}>
+                  <TextInput
+                    style={styles.champInput}
+                    value={telephone}
+                    onChangeText={setTelephone}
+                    placeholder="+242 06 000 0000"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
+                    keyboardType="phone-pad"
                   />
-                </TouchableOpacity>
+                </View>
               </View>
-            </View>
 
-            {/* ── Champ Confirmer mot de passe ── */}
-            <View style={styles.champZone}>
-              <Text style={styles.champLabel}>CONFIRMER LE MOT DE PASSE *</Text>
-              {/* Bordure verte si OK, rouge si différent */}
-              <View style={[
-                styles.champWrap,
-                confirmer.length > 0 && {
-                  borderColor: motDePasse === confirmer
-                    ? 'rgba(105,240,174,0.5)' // Vert si correspond
-                    : 'rgba(255,82,82,0.5)',   // Rouge si différent
-                }
-              ]}>
-                <MaterialCommunityIcons
-                  name="lock-check-outline" size={18}
-                  color="rgba(255,255,255,0.4)"
-                  style={{ marginRight: 8 }}
-                />
-                <TextInput
-                  style={[styles.champInput, { flex: 1 }]}
-                  value={confirmer}
-                  onChangeText={setConfirmer}
-                  placeholder="Répéter le mot de passe"
-                  placeholderTextColor="rgba(255,255,255,0.35)"
-                  secureTextEntry={!afficherMDP}
-                />
-                {/* Icône check vert ou croix rouge selon correspondance */}
-                {confirmer.length > 0 && (
-                  <MaterialCommunityIcons
-                    name={motDePasse === confirmer ? 'check-circle' : 'close-circle'}
-                    size={18}
-                    color={motDePasse === confirmer ? '#69F0AE' : '#FF5252'}
+              {/* Email */}
+              <View style={styles.champZone}>
+                <Text style={styles.champLabel}>EMAIL</Text>
+                <View style={styles.champWrap}>
+                  <TextInput
+                    style={styles.champInput}
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="amara@exemple.com"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
                   />
-                )}
+                </View>
               </View>
-            </View>
 
-            {/* ── Bouton Créer mon compte avec dégradé ── */}
-            <TouchableOpacity
-              style={[styles.btnPrincipal, chargement && { opacity: 0.7 }]}
-              onPress={handleInscription}
-              disabled={chargement}
-            >
-              <LinearGradient
-                colors={['#42A5F5', '#1565C0']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.btnGradient}
+              {/* Mot de passe */}
+              <View style={styles.champZone}>
+                <Text style={styles.champLabel}>MOT DE PASSE</Text>
+                <View style={styles.champWrap}>
+                  <TextInput
+                    style={[styles.champInput, { flex: 1 }]}
+                    value={motDePasse}
+                    onChangeText={setMotDePasse}
+                    placeholder="Min. 6 caractères"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
+                    secureTextEntry={!afficherMDP}
+                  />
+                  <TouchableOpacity onPress={() => setAfficherMDP(v => !v)} style={{ padding: 4 }}>
+                    <MaterialCommunityIcons
+                      name={afficherMDP ? 'eye-off' : 'eye'}
+                      size={18} color="rgba(255,255,255,0.5)"
+                    />
+                  </TouchableOpacity>
+                </View>
+                {/* Barre de force du mot de passe */}
+                <View style={styles.forceBarreWrap}>
+                  {[1, 2, 3, 4].map(i => (
+                    <View
+                      key={i}
+                      style={[
+                        styles.forceBarre,
+                        {
+                          backgroundColor: motDePasse.length >= i * 2
+                            ? i <= 1 ? '#FF5252'
+                              : i <= 2 ? '#FF9800'
+                              : i <= 3 ? '#FFC107'
+                              : '#4CAF50'
+                            : 'rgba(255,255,255,0.15)'
+                        }
+                      ]}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              {/* Séparateur ou */}
+              <View style={styles.separateur}>
+                <View style={styles.separateurLigne} />
+                <Text style={styles.separateurText}>ou</Text>
+                <View style={styles.separateurLigne} />
+              </View>
+
+              {/* Bouton Google */}
+              <TouchableOpacity
+                style={styles.btnGoogle}
+                onPress={() => Alert.alert('Non disponible', 'Utilisez email/mot de passe dans Expo Go.')}
               >
-                {chargement
-                  ? <ActivityIndicator color="#fff" />
-                  : <Text style={styles.btnPrincipalText}>Créer mon compte</Text>
-                }
-              </LinearGradient>
-            </TouchableOpacity>
+                <Text style={styles.googleG}>G</Text>
+                <Text style={styles.btnGoogleText}>Continuer avec Google</Text>
+              </TouchableOpacity>
 
-            {/* Lien retour vers connexion */}
-            <TouchableOpacity style={styles.lienConnexion} onPress={() => router.back()}>
-              <Text style={styles.lienText}>
-                Déjà un compte ?{' '}
-                <Text style={styles.lienAccent}>Se connecter</Text>
-              </Text>
-            </TouchableOpacity>
-          </View>
+              {/* Bouton Suivant */}
+              <TouchableOpacity style={styles.btnPrincipal} onPress={validerEtape1}>
+                <LinearGradient
+                  colors={['#1976D2', '#0D47A1']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.btnGradient}
+                >
+                  <Text style={styles.btnPrincipalText}>Suivant</Text>
+                  <MaterialCommunityIcons name="arrow-right" size={18} color="#fff" />
+                </LinearGradient>
+              </TouchableOpacity>
 
-          {/* Espace en bas pour éviter que le contenu colle au bord */}
+              {/* Lien connexion */}
+              <TouchableOpacity style={styles.lienConnexion} onPress={() => router.back()}>
+                <Text style={styles.lienText}>
+                  Déjà un compte ?{' '}
+                  <Text style={styles.lienAccent}>Se connecter</Text>
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* ══════════════════════════════
+              ÉTAPE 2 — Exploitation
+          ══════════════════════════════ */}
+          {etape === 2 && (
+            <View style={styles.formulaire}>
+
+              {/* Département */}
+              <View style={styles.champZone}>
+                <Text style={styles.champLabel}>DÉPARTEMENT</Text>
+                <View style={styles.champWrap}>
+                  <TextInput
+                    style={styles.champInput}
+                    value={departement}
+                    onChangeText={setDepartement}
+                    placeholder="Brazzaville"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
+                    autoCapitalize="words"
+                  />
+                </View>
+              </View>
+
+              {/* Surface + Parcelles sur la même ligne */}
+              <View style={styles.rangee}>
+                <View style={[styles.champZone, { flex: 1 }]}>
+                  <Text style={styles.champLabel}>SURFACE (ha)</Text>
+                  <View style={styles.champWrap}>
+                    <TextInput
+                      style={styles.champInput}
+                      value={surface}
+                      onChangeText={setSurface}
+                      placeholder="Ex : 2.5"
+                      placeholderTextColor="rgba(255,255,255,0.35)"
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                </View>
+                <View style={{ width: 12 }} />
+                <View style={[styles.champZone, { flex: 1 }]}>
+                  <Text style={styles.champLabel}>PARCELLES</Text>
+                  <View style={styles.champWrap}>
+                    <TextInput
+                      style={styles.champInput}
+                      value={nbParcelles}
+                      onChangeText={setNbParcelles}
+                      placeholder="Ex : 4"
+                      placeholderTextColor="rgba(255,255,255,0.35)"
+                      keyboardType="number-pad"
+                    />
+                  </View>
+                </View>
+              </View>
+
+              {/* Cultures principales */}
+              <View style={styles.champZone}>
+                <Text style={styles.champLabel}>CULTURES PRINCIPALES</Text>
+                <View style={styles.culturesGrille}>
+                  {CULTURES.map(c => (
+                    <TouchableOpacity
+                      key={c.label}
+                      style={[
+                        styles.cultureChip,
+                        culturesSelectionnees.includes(c.label) && styles.cultureChipActif,
+                      ]}
+                      onPress={() => toggleCulture(c.label)}
+                    >
+                      <Text style={styles.cultureEmoji}>{c.emoji}</Text>
+                      <Text style={[
+                        styles.cultureLabel,
+                        culturesSelectionnees.includes(c.label) && { color: '#fff', fontWeight: '700' },
+                      ]}>
+                        {c.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Conditions d'utilisation */}
+              <TouchableOpacity
+                style={styles.conditionsRow}
+                onPress={() => setConditionsAcceptees(v => !v)}
+              >
+                <View style={[
+                  styles.checkbox,
+                  conditionsAcceptees && { backgroundColor: '#4CAF50', borderColor: '#4CAF50' }
+                ]}>
+                  {conditionsAcceptees && (
+                    <MaterialCommunityIcons name="check" size={14} color="#fff" />
+                  )}
+                </View>
+                <Text style={styles.conditionsTexte}>
+                  J'accepte les{' '}
+                  <Text style={styles.conditionsLien}>Conditions d'utilisation</Text>
+                  {' '}et la{' '}
+                  <Text style={styles.conditionsLien}>Politique de confidentialité</Text>
+                  {' '}d'AgroSmart
+                </Text>
+              </TouchableOpacity>
+
+              {/* Bouton Créer mon compte */}
+              <TouchableOpacity
+                style={[styles.btnPrincipal, chargement && { opacity: 0.7 }]}
+                onPress={handleInscription}
+                disabled={chargement}
+              >
+                <LinearGradient
+                  colors={['#1976D2', '#0D47A1']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.btnGradient}
+                >
+                  {chargement
+                    ? <ActivityIndicator color="#fff" />
+                    : (
+                      <>
+                        <Text style={styles.btnPrincipalText}>🚀 Créer mon compte</Text>
+                      </>
+                    )
+                  }
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {/* Retour étape 1 */}
+              <TouchableOpacity style={styles.lienConnexion} onPress={() => setEtape(1)}>
+                <Text style={styles.lienText}>← Retour</Text>
+              </TouchableOpacity>
+
+              {/* Lien connexion */}
+              <TouchableOpacity style={[styles.lienConnexion, { marginTop: 8 }]} onPress={() => router.back()}>
+                <Text style={styles.lienText}>
+                  Déjà un compte ?{' '}
+                  <Text style={styles.lienAccent}>Se connecter</Text>
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           <View style={{ height: 40 }} />
         </ScrollView>
       </LinearGradient>
@@ -302,53 +452,53 @@ export default function InscriptionScreen() {
 }
 
 const styles = StyleSheet.create({
-  // Contenu scrollable
   content: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 60,
+    paddingTop: 56,
     paddingBottom: 40,
   },
 
-  // En-tête avec retour et logo
+  // En-tête
   entete: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 28,
+    marginBottom: 24,
   },
-
-  // Bouton retour carré arrondi glass
   btnRetour: {
     width: 40, height: 40, borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
   },
-
-  // Logo feuille en haut à droite
   logoBox: {
-    width: 48, height: 48, borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    width: 44, height: 44, borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center', justifyContent: 'center',
   },
 
-  // Zone titre + sous-titre
-  titreZone: { marginBottom: 28 },
-  titre: { fontSize: 28, fontWeight: '700', color: '#fff', marginBottom: 6 },
-  sousTitre: { fontSize: 14, color: 'rgba(255,255,255,0.6)' },
-
-  // Carte glass principale
-  glassCard: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
-    padding: 24,
+  // Titres
+  titre: {
+    fontSize: 28, fontWeight: '700', color: '#fff', marginBottom: 6,
+  },
+  sousTitre: {
+    fontSize: 14, color: 'rgba(255,255,255,0.6)', marginBottom: 20,
   },
 
-  // Bannière erreur
+  // Indicateurs étapes
+  etapesIndicateur: {
+    flexDirection: 'row', alignItems: 'center', marginBottom: 24,
+  },
+  etapePastille: {
+    width: 10, height: 10, borderRadius: 5,
+  },
+  etapeLigne: {
+    flex: 1, height: 2, marginHorizontal: 6, borderRadius: 2,
+  },
+
+  // Erreur
   erreurBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: 'rgba(255,82,82,0.15)',
@@ -357,59 +507,107 @@ const styles = StyleSheet.create({
   },
   erreurText: { fontSize: 13, color: '#FF5252', flex: 1 },
 
-  // Bouton Google fond blanc officiel
-  btnGoogle: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    backgroundColor: '#fff', // Fond blanc Google
-    borderWidth: 1, borderColor: '#E0E0E0',
-    borderRadius: 14, paddingVertical: 13, marginBottom: 20,
+  // Formulaire
+  formulaire: {},
+
+  // Rangée 2 colonnes
+  rangee: { flexDirection: 'row', marginBottom: 0 },
+
+  // Champs
+  champZone: { marginBottom: 18 },
+  champLabel: {
+    fontSize: 11, fontWeight: '700',
+    color: 'rgba(255,255,255,0.7)',
+    letterSpacing: 1, marginBottom: 8,
   },
-  googleG: { fontSize: 18, fontWeight: '700', color: '#4285F4' },
-  btnGoogleText: { fontSize: 15, color: '#212121', fontWeight: '500' }, // Texte noir
+  champWrap: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
+  },
+  champInput: {
+    flex: 1, fontSize: 15, color: '#fff',
+    paddingVertical: 14,
+  },
+
+  // Barre de force mot de passe
+  forceBarreWrap: {
+    flexDirection: 'row', gap: 4, marginTop: 8,
+  },
+  forceBarre: {
+    flex: 1, height: 3, borderRadius: 2,
+  },
 
   // Séparateur
   separateur: {
     flexDirection: 'row', alignItems: 'center',
-    gap: 10, marginBottom: 20,
+    gap: 10, marginBottom: 16,
   },
   separateurLigne: { flex: 1, height: 0.5, backgroundColor: 'rgba(255,255,255,0.2)' },
   separateurText: { fontSize: 12, color: 'rgba(255,255,255,0.45)' },
 
-  // Champ formulaire
-  champZone: { marginBottom: 16 },
-  champLabel: {
-    fontSize: 11, fontWeight: '600',
-    color: 'rgba(255,255,255,0.6)',
-    letterSpacing: 1, marginBottom: 8,
+  // Bouton Google
+  btnGoogle: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 10, paddingVertical: 13, marginBottom: 20,
   },
+  googleG: { fontSize: 18, fontWeight: '700', color: '#4285F4' },
+  btnGoogleText: { fontSize: 15, color: '#fff', fontWeight: '500' },
 
-  // Conteneur input glass
-  champWrap: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 14, borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 14,
+  // Cultures
+  culturesGrille: {
+    flexDirection: 'row', flexWrap: 'wrap', gap: 10,
   },
-  champInput: {
-    flex: 1, fontSize: 15, color: '#fff',
-    paddingVertical: 13,
+  cultureChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 20, borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
+  cultureChipActif: {
+    backgroundColor: 'rgba(25,118,210,0.6)',
+    borderColor: '#1976D2',
+  },
+  cultureEmoji: { fontSize: 16 },
+  cultureLabel: { fontSize: 14, color: 'rgba(255,255,255,0.8)' },
+
+  // Conditions
+  conditionsRow: {
+    flexDirection: 'row', alignItems: 'flex-start',
+    gap: 10, marginBottom: 24, marginTop: 8,
+  },
+  checkbox: {
+    width: 22, height: 22, borderRadius: 6,
+    borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)',
+    alignItems: 'center', justifyContent: 'center',
+    marginTop: 2,
+  },
+  conditionsTexte: {
+    flex: 1, fontSize: 13,
+    color: 'rgba(255,255,255,0.6)', lineHeight: 20,
+  },
+  conditionsLien: { color: '#42A5F5', fontWeight: '600' },
 
   // Bouton principal
   btnPrincipal: {
-    borderRadius: 14, marginTop: 8,
-    marginBottom: 20, overflow: 'hidden',
+    borderRadius: 10, marginBottom: 16, overflow: 'hidden',
   },
   btnGradient: {
-    paddingVertical: 16, alignItems: 'center', borderRadius: 14,
+    paddingVertical: 16, alignItems: 'center',
+    borderRadius: 10, flexDirection: 'row',
+    justifyContent: 'center', gap: 8,
   },
   btnPrincipalText: {
-    fontSize: 16, fontWeight: '700', color: '#fff', letterSpacing: 0.5,
+    fontSize: 16, fontWeight: '700', color: '#fff', letterSpacing: 0.3,
   },
 
-  // Lien connexion
-  lienConnexion: { alignItems: 'center' },
-  lienText: { fontSize: 14, color: 'rgba(255,255,255,0.6)' },
-  lienAccent: { color: '#69F0AE', fontWeight: '600' }, // Vert accent
+  // Liens
+  lienConnexion: { alignItems: 'center', marginBottom: 4 },
+  lienText: { fontSize: 14, color: 'rgba(255,255,255,0.55)' },
+  lienAccent: { color: '#69F0AE', fontWeight: '600' },
 });

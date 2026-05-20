@@ -1,5 +1,4 @@
 // app/_layout.tsx
-// Point d'entrée principal — configure Redux, Paper, Fonts
 import { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { Provider } from 'react-redux';
@@ -12,6 +11,7 @@ import * as Font from 'expo-font';
 import { store, persistor } from '../src/presentation/store';
 import { PaperTheme } from '../src/presentation/theme';
 import NetInfoMonitor from '../src/presentation/components/common/NetInfoMonitor';
+import SplashAnimé from './components/SplashAnimé'; // 👈 nouveau
 
 SplashScreen.preventAutoHideAsync();
 
@@ -22,16 +22,15 @@ export default function RootLayout() {
     async function chargerFonts() {
       try {
         await Font.loadAsync({
-          'Poppins-Bold': require('../assets/fonts/Poppins-Bold.ttf'),
+          'Poppins-Bold':     require('../assets/fonts/Poppins-Bold.ttf'),
           'Poppins-SemiBold': require('../assets/fonts/Poppins-SemiBold.ttf'),
-          'Poppins-Regular': require('../assets/fonts/Poppins-Regular.ttf'),
-          'Roboto-Regular': require('../assets/fonts/Roboto-Regular.ttf'),
-          'Roboto-Medium': require('../assets/fonts/Roboto-Medium.ttf'),
-          'Roboto-Bold': require('../assets/fonts/Roboto-Bold.ttf'),
+          'Poppins-Regular':  require('../assets/fonts/Poppins-Regular.ttf'),
+          'Roboto-Regular':   require('../assets/fonts/Roboto-Regular.ttf'),
+          'Roboto-Medium':    require('../assets/fonts/Roboto-Medium.ttf'),
+          'Roboto-Bold':      require('../assets/fonts/Roboto-Bold.ttf'),
         });
       } catch (e) {
-        // Les fonts ne sont pas disponibles — continuer sans elles
-        console.warn('Fonts non chargées, utilisation des fonts système:', e);
+        console.warn('Fonts non chargées:', e);
       } finally {
         setFontsReady(true);
         await SplashScreen.hideAsync();
@@ -40,7 +39,8 @@ export default function RootLayout() {
     chargerFonts();
   }, []);
 
-  if (!fontsReady) return null;
+  // 👇 Remplace "return null" par le splash animé
+  if (!fontsReady) return <SplashAnimé />;
 
   return (
     <Provider store={store}>

@@ -17,13 +17,27 @@ const initialState: AuthState = {
   estConnecte: false,
 };
 
+// ── Mapper profil Supabase → modèle app ──────────────────
+const mapProfil = (profile: any): Utilisateur => ({
+  id: profile.id,
+  nomComplet: profile.full_name ?? '',   // full_name → nomComplet
+  telephone: profile.phone ?? '',         // phone → telephone
+  localite: profile.localite ?? '',
+  avatarUrl: profile.avatar_url ?? '',
+  langue: profile.langue ?? 'fr',
+});
+
+// ── Connexion ─────────────────────────────────────────────
 export const connexion = createAsyncThunk(
   'auth/connexion',
   async ({ email, motDePasse }: { email: string; motDePasse: string }, { rejectWithValue }) => {
 
     console.log('🔐 [CONNEXION] Tentative avec:', email);
 
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password: motDePasse });
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password: motDePasse,
+    });
 
     if (error) {
       console.error('❌ [CONNEXION] Erreur Auth:', error.message);
@@ -31,12 +45,13 @@ export const connexion = createAsyncThunk(
     }
 
     console.log('✅ [CONNEXION] Auth réussie, user ID:', data.user?.id);
+    console.log('📦 [CONNEXION] Récupération du profil...');
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('id, full_name, phone, localite, avatar_url, langue') // ← colonnes réelles
+      .select('id, full_name, phone, localite, avatar_url, langue')
       .eq('id', data.user.id)
-      .maybeSingle(); // ← ne plante pas si absent
+      .maybeSingle();
 
     if (profileError) {
       console.error('❌ [CONNEXION] Erreur profil:', profileError.message);
@@ -44,34 +59,12 @@ export const connexion = createAsyncThunk(
       console.log('✅ [CONNEXION] Profil récupéré:', profile);
     }
 
-    return profile;
+    // ✅ Mapper vers le modèle app avant de stocker dans Redux
+    return profile ? mapProfil(profile) : null;
   }
 );
 
-export const chargerSession = createAsyncThunk('auth/chargerSession', async () => {
-  console.log('🔄 [SESSION] Chargement session...');
-
-  const { data: { session } } = await supabase.auth.getSession();
-
-  if (!session?.user) {
-    console.log('ℹ️ [SESSION] Aucune session active');
-    return null;
-  }
-
-  const { data: profile, error } = await supabase
-    .from('profiles')
-    .select('id, full_name, phone, localite, avatar_url, langue')
-    .eq('id', session.user.id)
-    .maybeSingle(); // ← idem
-
-  if (error) {
-    console.error('❌ [SESSION] Erreur profil:', error.message);
-  } else {
-    console.log('✅ [SESSION] Profil chargé:', profile);
-  }
-
-  return profile;
-});
+// ── Inscription ───────────────────────────────────────────
 export const inscription = createAsyncThunk(
   'auth/inscription',
   async (
@@ -89,7 +82,6 @@ export const inscription = createAsyncThunk(
     console.log('   - nomComplet:', nomComplet);
     console.log('   - telephone :', telephone ?? '(vide)');
     console.log('   - motDePasse: [masqué, longueur:', motDePasse.length, ']');
-
     console.log('🚀 [INSCRIPTION] Envoi vers Supabase Auth...');
 
     const { data, error } = await supabase.auth.signUp({
@@ -104,70 +96,80 @@ export const inscription = createAsyncThunk(
     });
 
     if (error) {
-      console.error('❌ [INSCRIPTION] Erreur Supabase Auth signUp:', error.message);
-      console.error('   Code erreur:', error.status);
+      console.error('❌ [INSCRIPTION] Erreur signUp:', error.message, '| Status:', error.status);
       return rejectWithValue(error.message);
     }
 
     if (!data.user) {
-      console.error('❌ [INSCRIPTION] Aucun utilisateur retourné par Supabase');
+      console.error('❌ [INSCRIPTION] Aucun utilisateur retourné');
       return rejectWithValue('Erreur création compte');
     }
 
-    console.log('✅ [INSCRIPTION] Compte Auth créé avec succès !');
-    console.log('   - User ID   :', data.user.id);
-    console.log('   - Email     :', data.user.email);
-    console.log('   - Metadata  :', data.user.user_metadata);
-    console.log('   - Session   :', data.session ? 'active' : 'null (email confirmation requise?)');
+    console.log('✅ [INSCRIPTION] Compte Auth créé !');
+    console.log('   - User ID :', data.user.id);
+    console.log('   - Email   :', data.user.email);
+    console.log('   - Metadata:', data.user.user_metadata);
+    console.log('   - Session :', data.session ? 'active' : 'null — confirmation email requise ?');
 
-    // Vérification si le trigger a créé le profil
-    console.log('🔍 [INSCRIPTION] Vérification du profil en base...');
+    console.log('🔍 [INSCRIPTION] Vérification profil en base...');
 
     const { data: profil, error: profilError } = await supabase
       .from('profiles')
-      .select('*')
+      .select('id, full_name, phone, localite, avatar_url, langue')
       .eq('id', data.user.id)
-      .single();
+      .maybeSingle();
 
     if (profilError) {
-      console.warn('⚠️ [INSCRIPTION] Profil introuvable en base (trigger absent ?):', profilError.message);
-      console.log('   → Tentative d\'insertion manuelle du profil...');
+      console.error('❌ [INSCRIPTION] Erreur lecture profil:', profilError.message);
+    }
+
+    if (!profil) {
+      console.warn('⚠️ [INSCRIPTION] Profil absent — insertion manuelle...');
 
       const { data: insertData, error: insertError } = await supabase
         .from('profiles')
         .insert({
           id: data.user.id,
           full_name: nomComplet,
-          email,
-          telephone: telephone ?? '',
+          phone: telephone ?? '',
         })
-        .select()
+        .select('id, full_name, phone, localite, avatar_url, langue')
         .single();
 
       if (insertError) {
         console.error('❌ [INSCRIPTION] Échec insertion manuelle:', insertError.message);
         console.error('   Détails:', insertError.details);
         console.error('   Hint   :', insertError.hint);
-        // On ne bloque pas — le compte Auth est créé
-      } else {
-        console.log('✅ [INSCRIPTION] Profil inséré manuellement:', insertData);
+        // Fallback minimal
+        return {
+          id: data.user.id,
+          nomComplet,
+          telephone: telephone ?? '',
+          localite: '',
+          avatarUrl: '',
+          langue: 'fr',
+        } as Utilisateur;
       }
-    } else {
-      console.log('✅ [INSCRIPTION] Profil trouvé en base (trigger OK):', profil);
+
+      console.log('✅ [INSCRIPTION] Profil inséré manuellement:', insertData);
+      return mapProfil(insertData); // ✅ mapper
     }
 
-    return { id: data.user.id, full_name: nomComplet, telephone };
+    console.log('✅ [INSCRIPTION] Profil trouvé (trigger OK):', profil);
+    return mapProfil(profil); // ✅ mapper
   }
 );
 
+// ── Déconnexion ───────────────────────────────────────────
 export const deconnexion = createAsyncThunk('auth/deconnexion', async () => {
   console.log('🚪 [DECONNEXION] Déconnexion en cours...');
   await supabase.auth.signOut();
   console.log('✅ [DECONNEXION] Déconnecté avec succès');
 });
 
+// ── Charger session ───────────────────────────────────────
 export const chargerSession = createAsyncThunk('auth/chargerSession', async () => {
-  console.log('🔄 [SESSION] Chargement de la session...');
+  console.log('🔄 [SESSION] Chargement session...');
 
   const { data: { session } } = await supabase.auth.getSession();
 
@@ -180,19 +182,20 @@ export const chargerSession = createAsyncThunk('auth/chargerSession', async () =
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('*')
+    .select('id, full_name, phone, localite, avatar_url, langue')
     .eq('id', session.user.id)
-    .single();
+    .maybeSingle();
 
   if (error) {
-    console.error('❌ [SESSION] Erreur récupération profil:', error.message);
+    console.error('❌ [SESSION] Erreur profil:', error.message);
   } else {
     console.log('✅ [SESSION] Profil chargé:', profile);
   }
 
-  return profile;
+  return profile ? mapProfil(profile) : null; // ✅ mapper
 });
 
+// ── Slice ─────────────────────────────────────────────────
 const authSlice = createSlice({
   name: 'auth',
   initialState,
@@ -203,7 +206,8 @@ const authSlice = createSlice({
     builder
       .addCase(connexion.pending, (state) => {
         console.log('⏳ [REDUX] connexion.pending');
-        state.chargement = true; state.erreur = null;
+        state.chargement = true;
+        state.erreur = null;
       })
       .addCase(connexion.fulfilled, (state, action) => {
         console.log('✅ [REDUX] connexion.fulfilled, payload:', action.payload);
@@ -212,22 +216,23 @@ const authSlice = createSlice({
         state.estConnecte = true;
       })
       .addCase(connexion.rejected, (state, action) => {
-        console.error('❌ [REDUX] connexion.rejected, erreur:', action.payload);
+        console.error('❌ [REDUX] connexion.rejected:', action.payload);
         state.chargement = false;
         state.erreur = action.payload as string;
       })
       .addCase(inscription.pending, (state) => {
         console.log('⏳ [REDUX] inscription.pending');
-        state.chargement = true; state.erreur = null;
+        state.chargement = true;
+        state.erreur = null;
       })
       .addCase(inscription.fulfilled, (state, action) => {
         console.log('✅ [REDUX] inscription.fulfilled, payload:', action.payload);
         state.chargement = false;
-        state.utilisateur = action.payload as any;
-        state.estConnecte = true;
+        state.utilisateur = action.payload as Utilisateur;
+        state.estConnecte = false; // ← false car redirection vers connexion
       })
       .addCase(inscription.rejected, (state, action) => {
-        console.error('❌ [REDUX] inscription.rejected, erreur:', action.payload);
+        console.error('❌ [REDUX] inscription.rejected:', action.payload);
         state.chargement = false;
         state.erreur = action.payload as string;
       })
