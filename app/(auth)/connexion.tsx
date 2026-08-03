@@ -21,23 +21,37 @@ export default function ConnexionScreen() {
   const [motDePasse, setMotDePasse] = useState('');
   const [afficherMDP, setAfficherMDP] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
 
   const handleConnexion = async () => {
-    console.log('🟡 [CONNEXION] Bouton appuyé');
     if (!email.trim() || !motDePasse.trim()) {
-      console.warn('⚠️ [CONNEXION] Champs vides');
       Alert.alert('Champs requis', 'Veuillez remplir tous les champs.');
       return;
     }
-    console.log('📤 [CONNEXION] email:', email.trim(), '| mdp longueur:', motDePasse.length);
     dispatch(viderErreur());
     const result = await dispatch(connexion({ email: email.trim(), motDePasse }));
-    console.log('📬 [CONNEXION] type:', result.type, '| payload:', result.payload);
     if (connexion.fulfilled.match(result)) {
-      console.log('✅ [CONNEXION] Succès — redirection dashboard');
-      router.replace('/(tabs)/dashboard');
-    } else {
-      console.error('❌ [CONNEXION] Échec:', result.payload);
+      router.replace('/(auth)/bienvenue');
+    }
+  };
+
+  const handleMotDePasseOublie = async () => {
+    if (!email.trim()) {
+      Alert.alert('Email requis', 'Entrez votre adresse email dans le champ ci-dessus, puis appuyez à nouveau sur "Mot de passe oublié".');
+      return;
+    }
+    setResetLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+      if (error) {
+        Alert.alert('Erreur', error.message);
+      } else {
+        Alert.alert('Email envoyé', `Un lien de réinitialisation a été envoyé à ${email.trim()}. Vérifiez votre boîte de réception.`);
+      }
+    } catch (e: any) {
+      Alert.alert('Erreur', e.message);
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -61,7 +75,6 @@ export default function ConnexionScreen() {
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      {/* Fond bleu dégradé vertical comme le screenshot */}
       <LinearGradient
         colors={['#0D1B4B', '#0A3D7C', '#1565C0']}
         start={{ x: 0, y: 0 }}
@@ -99,7 +112,7 @@ export default function ConnexionScreen() {
               <TextInput
                 style={styles.champInput}
                 value={email}
-                onChangeText={(v) => { setEmail(v); console.log('✏️ [CONNEXION] email:', v); }}
+                onChangeText={setEmail}
                 placeholder="+242 06 000 0000"
                 placeholderTextColor="rgba(255,255,255,0.4)"
                 keyboardType="email-address"
@@ -116,7 +129,7 @@ export default function ConnexionScreen() {
               <TextInput
                 style={[styles.champInput, { flex: 1 }]}
                 value={motDePasse}
-                onChangeText={(v) => { setMotDePasse(v); console.log('✏️ [CONNEXION] mdp longueur:', v.length); }}
+                onChangeText={setMotDePasse}
                 placeholder="••••••••"
                 placeholderTextColor="rgba(255,255,255,0.4)"
                 secureTextEntry={!afficherMDP}
@@ -131,8 +144,11 @@ export default function ConnexionScreen() {
           </View>
 
           {/* ── Mot de passe oublié ── */}
-          <TouchableOpacity style={styles.mdpOublie}>
-            <Text style={styles.mdpOublieText}>Mot de passe oublié ?</Text>
+          <TouchableOpacity style={styles.mdpOublie} onPress={handleMotDePasseOublie} disabled={resetLoading}>
+            {resetLoading
+              ? <ActivityIndicator size="small" color="rgba(255,255,255,0.6)" />
+              : <Text style={styles.mdpOublieText}>Mot de passe oublié ?</Text>
+            }
           </TouchableOpacity>
 
           {/* ── Bouton Se connecter ── */}
@@ -161,7 +177,7 @@ export default function ConnexionScreen() {
             <View style={styles.separateurLigne} />
           </View>
 
-          {/* ── Bouton Google translucide ── */}
+          {/* ── Bouton Google ── */}
           <TouchableOpacity
             style={styles.btnGoogle}
             onPress={handleGoogle}
@@ -180,10 +196,7 @@ export default function ConnexionScreen() {
           {/* ── Lien inscription ── */}
           <TouchableOpacity
             style={styles.lienInscription}
-            onPress={() => {
-              console.log('🔗 [CONNEXION] Navigation vers inscription');
-              router.push('/(auth)/inscription');
-            }}
+            onPress={() => router.push('/(auth)/inscription')}
           >
             <Text style={styles.lienText}>
               Pas encore de compte ?{' '}
@@ -205,7 +218,6 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
 
-  // Logo centré petit
   logoZone: { alignItems: 'center', marginBottom: 20 },
   logoBox: {
     width: 68, height: 68, borderRadius: 18,
@@ -214,7 +226,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
 
-  // Titres centrés
   bienvenue: {
     fontSize: 34, fontWeight: '700', color: '#fff',
     textAlign: 'center', marginBottom: 8,
@@ -224,7 +235,6 @@ const styles = StyleSheet.create({
     textAlign: 'center', marginBottom: 36,
   },
 
-  // Erreur
   erreurBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: 'rgba(255,82,82,0.15)',
@@ -233,7 +243,6 @@ const styles = StyleSheet.create({
   },
   erreurText: { fontSize: 13, color: '#FF5252', flex: 1 },
 
-  // Champs directement sur le fond — sans carte
   champZone: { marginBottom: 20 },
   champLabel: {
     fontSize: 12, fontWeight: '700',
@@ -251,11 +260,9 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
 
-  // Mot de passe oublié
-  mdpOublie: { alignItems: 'flex-end', marginBottom: 28 },
+  mdpOublie: { alignItems: 'flex-end', marginBottom: 28, minHeight: 20, justifyContent: 'center' },
   mdpOublieText: { fontSize: 13, color: 'rgba(255,255,255,0.6)' },
 
-  // Bouton principal
   btnPrincipal: {
     borderRadius: 12, marginBottom: 28, overflow: 'hidden',
   },
@@ -266,7 +273,6 @@ const styles = StyleSheet.create({
     fontSize: 16, fontWeight: '700', color: '#fff', letterSpacing: 0.5,
   },
 
-  // Séparateur
   separateur: {
     flexDirection: 'row', alignItems: 'center',
     gap: 10, marginBottom: 20,
@@ -274,7 +280,6 @@ const styles = StyleSheet.create({
   separateurLigne: { flex: 1, height: 0.5, backgroundColor: 'rgba(255,255,255,0.25)' },
   separateurText: { fontSize: 12, color: 'rgba(255,255,255,0.5)' },
 
-  // Bouton Google translucide — comme le screenshot
   btnGoogle: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
     backgroundColor: 'rgba(255,255,255,0.12)',
@@ -284,7 +289,6 @@ const styles = StyleSheet.create({
   googleG: { fontSize: 18, fontWeight: '700', color: '#4285F4' },
   btnGoogleText: { fontSize: 15, color: '#fff', fontWeight: '500' },
 
-  // Lien inscription
   lienInscription: { alignItems: 'center' },
   lienText: { fontSize: 14, color: 'rgba(255,255,255,0.6)' },
   lienAccent: { color: '#69F0AE', fontWeight: '600' },

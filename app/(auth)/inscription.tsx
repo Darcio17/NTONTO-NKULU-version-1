@@ -79,7 +79,6 @@ export default function InscriptionScreen() {
       return;
     }
 
-    console.log('🟡 [INSCRIPTION] Soumission finale');
     dispatch(viderErreur());
 
     const result = await dispatch(inscription({
@@ -89,17 +88,12 @@ export default function InscriptionScreen() {
       telephone: telephone.trim(),
     }));
 
-    console.log('📬 [INSCRIPTION] type:', result.type, '| payload:', result.payload);
-
     if (inscription.fulfilled.match(result)) {
-      console.log('✅ [INSCRIPTION] Succès — redirection connexion');
       Alert.alert(
         'Compte créé !',
         'Votre compte a été créé avec succès. Connectez-vous.',
         [{ text: 'OK', onPress: () => router.replace('/(auth)/connexion') }]
       );
-    } else {
-      console.error('❌ [INSCRIPTION] Échec:', result.payload);
     }
   };
 

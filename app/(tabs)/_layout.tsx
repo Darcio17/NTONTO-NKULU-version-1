@@ -81,6 +81,15 @@ export default function TabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="profil"
+        options={{
+          title: 'Profil',
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="account-circle" focused={focused} />
+          ),
+        }}
+      />
     </Tabs>
   );
 }

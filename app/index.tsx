@@ -42,10 +42,10 @@ export default function IndexPage() {
       ]),
     ]).start();
 
-    // Barre de progression sur 10 secondes
+    // Barre de progression sur 2.5 secondes
     Animated.timing(progressWidth, {
       toValue: width * 0.5,
-      duration: 10000,
+      duration: 2500,
       useNativeDriver: false,
     }).start();
 
@@ -79,13 +79,13 @@ export default function IndexPage() {
       }
     };
 
-    const timer = setTimeout(init, 10000);
+    const timer = setTimeout(init, 2500);
     return () => clearTimeout(timer);
   }, []);
 
   return (
     <LinearGradient
-      colors={['#0A2342', '#1B5E20', '#0D47A1']}
+      colors={['#091C26', '#0F2E3C', '#0D2535']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.container}
@@ -101,7 +101,7 @@ export default function IndexPage() {
           colors={['rgba(255,255,255,0.2)', 'rgba(255,255,255,0.05)']}
           style={styles.logoBox}
         >
-          <MaterialCommunityIcons name="leaf" size={48} color="#4CAF50" />
+          <MaterialCommunityIcons name="leaf" size={48} color="#7EC8A4" />
           <View style={styles.logoPlusBadge}>
             <MaterialCommunityIcons name="plus" size={14} color="#fff" />
           </View>
@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   cercle1: {
     position: 'absolute', width: 300, height: 300, borderRadius: 150,
-    backgroundColor: 'rgba(76,175,80,0.08)', bottom: -60, left: -80,
+    backgroundColor: 'rgba(126,200,164,0.08)', bottom: -60, left: -80,
   },
   cercle2: {
     position: 'absolute', width: 200, height: 200, borderRadius: 100,
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
   logoPlusBadge: {
     position: 'absolute', bottom: 8, right: 8,
     width: 22, height: 22, borderRadius: 11,
-    backgroundColor: '#4CAF50',
+    backgroundColor: '#7EC8A4',
     alignItems: 'center', justifyContent: 'center',
   },
   titre: {
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.15)',
     borderRadius: 2, marginTop: 48, overflow: 'hidden',
   },
-  progressBar: { height: 2, borderRadius: 2, backgroundColor: '#4CAF50' },
+  progressBar: { height: 2, borderRadius: 2, backgroundColor: '#7EC8A4' },
   version: {
     position: 'absolute', bottom: 48,
     fontSize: 13, color: 'rgba(255,255,255,0.4)', letterSpacing: 0.5,

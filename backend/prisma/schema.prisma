@@ -1,0 +1,160 @@
+// prisma/schema.prisma
+// Miroir exact du schéma Supabase existant
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ── Profiles utilisateurs ──────────────────────────────────────────
+// Liés à auth.users de Supabase (même UUID)
+model Profile {
+  id         String   @id @default(uuid())
+  nomComplet String   @map("nom_complet")
+  telephone  String?
+  localite   String?
+  avatarUrl  String?  @map("avatar_url")
+  langue     String   @default("fr")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  parcelles  Parcelle[]
+  alertes    Alerte[]
+
+  @@map("profiles")
+}
+
+// ── Parcelles ──────────────────────────────────────────────────────
+model Parcelle {
+  id                 String   @id @default(uuid())
+  userId             String   @map("user_id")
+  nom                String
+  superficieHectares Float?   @map("superficie_hectares")
+  culturePrincipale  String?  @map("culture_principale")
+  latitude           Float?
+  longitude          Float?
+  description        String?
+  actif              Boolean  @default(true)
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  profile            Profile            @relation(fields: [userId], references: [id])
+  lecturesSol        LectureSol[]
+  diagnostics        DiagnosticPlante[]
+  sessions           SessionIrrigation[]
+  alertes            Alerte[]
+
+  @@map("parcelles")
+}
+
+// ── Lectures sol (capteurs IoT + saisie manuelle) ─────────────────
+model LectureSol {
+  id                   String   @id @default(uuid())
+  parcelleId           String   @map("parcelle_id")
+  userId               String   @map("user_id")
+
+  // Paramètres mesurés
+  azoteN               Float?   @map("azote_n")
+  phosphoreP           Float?   @map("phosphore_p")
+  potassiumK           Float?   @map("potassium_k")
+  ph                   Float?
+  humiditePct          Float?   @map("humidite_pct")
+  temperatureSol       Float?   @map("temperature_sol")
+  conductiviteEc       Float?   @map("conductivite_ec")
+
+  source               String   @default("manuel")
+  appareilId           String?  @map("appareil_id")
+
+  // Résultats IA (remplis par le backend après analyse)
+  scoreFertilite       Float?   @map("score_fertilite")
+  classification       String?  // fertile | moyen | pauvre
+  culturesRecommandees String[] @map("cultures_recommandees")
+  engraisRecommande    String?  @map("engrais_recommande")
+  dosageEngrais        String?  @map("dosage_engrais")
+  notes                String?
+  syncStatus           String   @default("synced") @map("sync_status")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  parcelle             Parcelle @relation(fields: [parcelleId], references: [id], onDelete: Cascade)
+
+  @@map("lectures_sol")
+}
+
+// ── Diagnostics plantes (détection maladies par photo) ────────────
+model DiagnosticPlante {
+  id                   String   @id @default(uuid())
+  parcelleId           String   @map("parcelle_id")
+  userId               String   @map("user_id")
+
+  imageUrl             String?  @map("image_url")
+  imageLocalePath      String?  @map("image_locale_path")
+
+  // Résultats IA
+  maladieDetectee      String?  @map("maladie_detectee")
+  maladieNomLocal      String?  @map("maladie_nom_local")
+  scoreConfiance       Float?   @map("score_confiance")
+  niveauGravite        String?  @map("niveau_gravite") // faible | modéré | critique | sain
+  traitementRecommande String?  @map("traitement_recommande")
+  partiePlante         String?  @map("partie_plante")
+  sourceAnalyse        String   @default("cloud") @map("source_analyse")
+  cultureConcernee     String?  @map("culture_concernee")
+  notes                String?
+  syncStatus           String   @default("synced") @map("sync_status")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  parcelle             Parcelle @relation(fields: [parcelleId], references: [id], onDelete: Cascade)
+
+  @@map("diagnostics_plantes")
+}
+
+// ── Sessions d'irrigation ─────────────────────────────────────────
+model SessionIrrigation {
+  id                         String    @id @default(uuid())
+  parcelleId                 String    @map("parcelle_id")
+  userId                     String    @map("user_id")
+
+  humiditeAvantPct           Float?    @map("humidite_avant_pct")
+  humiditeApresPct           Float?    @map("humidite_apres_pct")
+  volumeEauLitres            Float?    @map("volume_eau_litres")
+  dureeMinutes               Int?      @map("duree_minutes")
+  temperatureAir             Float?    @map("temperature_air")
+  typeSol                    String?   @map("type_sol")
+  methodeArrosage            String?   @map("methode_arrosage")
+
+  // Recommandations IA
+  recommandationProchainDate DateTime? @map("recommandation_prochain_date")
+  recommandationVolumeLitres Float?    @map("recommandation_volume_litres")
+  scoreUrgence               Float?    @map("score_urgence")
+
+  commandeIot                Boolean   @default(false) @map("commande_iot")
+  statut                     String    @default("planifié")
+  notes                      String?
+  syncStatus                 String    @default("synced") @map("sync_status")
+  dateIrrigation             DateTime  @default(now()) @map("date_irrigation")
+
+  parcelle                   Parcelle  @relation(fields: [parcelleId], references: [id], onDelete: Cascade)
+
+  @@map("sessions_irrigation")
+}
+
+// ── Alertes ───────────────────────────────────────────────────────
+model Alerte {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  parcelleId String?  @map("parcelle_id")
+  typeAlerte String   @map("type_alerte")
+  titre      String
+  message    String
+  niveau     String   @default("info") // info | warning | critical
+  lue        Boolean  @default(false)
+  actionUrl  String?  @map("action_url")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  profile    Profile  @relation(fields: [userId], references: [id])
+  parcelle   Parcelle? @relation(fields: [parcelleId], references: [id])
+
+  @@map("alertes")
+}

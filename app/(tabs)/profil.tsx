@@ -12,6 +12,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AppDispatch, RootState } from '../../src/presentation/store';
 import { deconnexion } from '../../src/presentation/store/slices/authSlice';
+import { setLangue } from '../../src/presentation/store/slices/appSlice';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../src/presentation/theme';
 
 // ================================================================
@@ -166,7 +167,7 @@ export default function ProfilScreen() {
         <LigneMenu
           icone="account-edit"
           label="Modifier le profil"
-          onPress={() => {}}
+          onPress={() => Alert.alert('Modifier le profil', 'Cette fonctionnalité sera disponible dans la prochaine version.', [{ text: 'OK' }])}
         />
         <LigneMenu
           icone="phone"
@@ -177,7 +178,7 @@ export default function ProfilScreen() {
           icone="translate"
           label="Langue"
           valeur={langue === 'fr' ? 'Français' : 'Lingala'}
-          onPress={() => {}}
+          onPress={() => dispatch(setLangue(langue === 'fr' ? 'ln' : 'fr'))}
         />
       </View>
 
@@ -211,7 +212,7 @@ export default function ProfilScreen() {
         <LigneMenu
           icone="database-export"
           label="Exporter mes données"
-          onPress={() => {}}
+          onPress={() => Alert.alert('Export des données', 'L\'export au format CSV sera disponible dans la prochaine version.', [{ text: 'OK' }])}
         />
       </View>
 

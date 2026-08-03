@@ -1,11 +1,8 @@
 // app/(tabs)/irrigation.tsx
-// Module gestion irrigation — saisie humidité, recommandations, historique
-// Style glassmorphism avec dégradé NTOTO NKULU
-
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Modal, KeyboardAvoidingView, Platform, Alert,
+  TextInput, Modal, KeyboardAvoidingView, Platform, Alert, Dimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSelector, useDispatch } from 'react-redux';
@@ -16,108 +13,17 @@ import { RootState, AppDispatch } from '../../src/presentation/store';
 import { setSessions, ajouterSession } from '../../src/presentation/store/slices/irrigationSlice';
 import { IrrigationRepositoryImpl } from '../../src/data/repositories/irrigation.repository';
 import { calculerRecommandationIrrigation } from '../../src/domain/usecases/fertilite.usecase';
-import { Colors, Spacing, BorderRadius, Shadows } from '../../src/presentation/theme';
+import { Colors, Spacing, Shadows } from '../../src/presentation/theme';
 import { SessionIrrigation } from '../../src/domain/entities';
 
+const { width: SW } = Dimensions.get('window');
 const irrigRepo = new IrrigationRepositoryImpl();
 
-// Types de sol disponibles
-const TYPES_SOL = ['Argileux', 'Sableux', 'Limoneux', 'Argilo-limoneux', 'Autre'];
-
-// Méthodes d'arrosage disponibles
+const TYPES_SOL = ['Argileux', 'Sableux', 'Limoneux', 'Argilo-limoneux'];
 const METHODES = ['Manuel', 'Goutte-à-goutte', 'Aspersion', 'Submersion'];
 
 // ================================================================
-// BARRE D'URGENCE
-// ================================================================
-function UrgenceBar({ score }: { score: number }) {
-  // Couleur selon le niveau d'urgence
-  const couleur = score >= 70 ? Colors.critique
-    : score >= 40 ? Colors.modere
-    : Colors.sain;
-
-  return (
-    <View>
-      {/* Barre de progression */}
-      <View style={styles.urgenceBarre}>
-        <View style={[
-          styles.urgenceRemplissage,
-          { width: `${score}%`, backgroundColor: couleur }
-        ]} />
-      </View>
-      {/* Label urgence */}
-      <Text style={[styles.urgenceLabel, { color: couleur }]}>
-        {score >= 70 ? '🚨 Urgence critique'
-          : score >= 40 ? '⚠️ Irrigation recommandée'
-          : '✅ Sol bien hydraté'}
-      </Text>
-    </View>
-  );
-}
-
-// ================================================================
-// CARTE SESSION D'IRRIGATION
-// ================================================================
-function CarteSession({ session }: { session: SessionIrrigation }) {
-  const estTermine = session.statut === 'terminé';
-  return (
-    <View style={styles.carteSession}>
-      {/* En-tête session */}
-      <View style={styles.carteSessionEntete}>
-        {/* Icône eau */}
-        <View style={styles.carteSessionIcon}>
-          <MaterialCommunityIcons name="water" size={22} color={Colors.bleu[700]} />
-        </View>
-
-        {/* Date et statut */}
-        <View style={styles.carteSessionInfo}>
-          <Text style={styles.carteSessionDate}>
-            {format(new Date(session.dateIrrigation), 'EEEE dd MMM yyyy', { locale: fr })}
-          </Text>
-          <Text style={styles.carteSessionStatut}>{session.statut}</Text>
-        </View>
-
-        {/* Badge statut */}
-        <View style={[
-          styles.statutBadge,
-          { backgroundColor: estTermine ? Colors.fertile + '22' : Colors.avertissement + '22' }
-        ]}>
-          <Text style={[
-            styles.statutBadgeText,
-            { color: estTermine ? Colors.fertile : Colors.avertissement }
-          ]}>
-            {session.statut}
-          </Text>
-        </View>
-      </View>
-
-      {/* Statistiques de la session */}
-      <View style={styles.carteSessionStats}>
-        {session.humiditeAvantPct !== undefined && (
-          <View style={styles.statItem}>
-            <Text style={styles.statValeur}>{session.humiditeAvantPct}%</Text>
-            <Text style={styles.statLabel}>Humidité avant</Text>
-          </View>
-        )}
-        {session.volumeEauLitres !== undefined && (
-          <View style={styles.statItem}>
-            <Text style={styles.statValeur}>{session.volumeEauLitres}L</Text>
-            <Text style={styles.statLabel}>Volume utilisé</Text>
-          </View>
-        )}
-        {session.dureeMinutes !== undefined && (
-          <View style={styles.statItem}>
-            <Text style={styles.statValeur}>{session.dureeMinutes}min</Text>
-            <Text style={styles.statLabel}>Durée</Text>
-          </View>
-        )}
-      </View>
-    </View>
-  );
-}
-
-// ================================================================
-// ÉCRAN PRINCIPAL IRRIGATION
+// ÉCRAN PRINCIPAL
 // ================================================================
 export default function IrrigationScreen() {
   const dispatch = useDispatch<AppDispatch>();
@@ -128,8 +34,9 @@ export default function IrrigationScreen() {
 
   const [modalVisible, setModalVisible] = useState(false);
   const [recommandation, setRecommandation] = useState<any>(null);
+  const [pompeActive, setPompeActive] = useState(false);
+  const [modeActif, setModeActif] = useState<'Manuel' | 'Auto' | 'Planifié'>('Manuel');
 
-  // Formulaire de la session
   const [form, setForm] = useState({
     humiditeAvant: '',
     volumeEau: '',
@@ -140,7 +47,6 @@ export default function IrrigationScreen() {
     notes: '',
   });
 
-  // Charger les sessions au démarrage
   useEffect(() => {
     if (parcelleActive?.id) chargerSessions();
   }, [parcelleActive]);
@@ -150,10 +56,9 @@ export default function IrrigationScreen() {
     try {
       const liste = await irrigRepo.listerSessions(parcelleActive.id);
       dispatch(setSessions(liste));
-    } catch { /* offline */ }
+    } catch {}
   };
 
-  // Calculer la recommandation d'irrigation
   const calculerRecom = useCallback(() => {
     if (!form.humiditeAvant) {
       Alert.alert('Requis', 'Entrez le taux d\'humidité du sol.');
@@ -169,7 +74,6 @@ export default function IrrigationScreen() {
     setRecommandation(recom);
   }, [form, meteo, parcelleActive]);
 
-  // Sauvegarder la session d'irrigation
   const sauvegarderSession = async () => {
     if (!parcelleActive?.id || !utilisateur?.id) return;
     try {
@@ -179,9 +83,7 @@ export default function IrrigationScreen() {
         humiditeAvantPct: form.humiditeAvant ? parseFloat(form.humiditeAvant) : undefined,
         volumeEauLitres: form.volumeEau ? parseFloat(form.volumeEau) : undefined,
         dureeMinutes: form.duree ? parseInt(form.duree) : undefined,
-        temperatureAir: form.temperatureAir
-          ? parseFloat(form.temperatureAir)
-          : meteo?.temperatureC ?? undefined,
+        temperatureAir: form.temperatureAir ? parseFloat(form.temperatureAir) : meteo?.temperatureC,
         typeSol: form.typeSol,
         methodeArrosage: form.methode,
         recommandationProchainDate: recommandation
@@ -197,154 +99,216 @@ export default function IrrigationScreen() {
       dispatch(ajouterSession(session));
       setModalVisible(false);
       setRecommandation(null);
-      setForm({
-        humiditeAvant: '', volumeEau: '', duree: '',
-        typeSol: 'Argileux', methode: 'Manuel',
-        temperatureAir: '', notes: '',
-      });
-      Alert.alert('Enregistré ✅', 'Session d\'irrigation sauvegardée.');
+      setForm({ humiditeAvant: '', volumeEau: '', duree: '', typeSol: 'Argileux', methode: 'Manuel', temperatureAir: '', notes: '' });
+      Alert.alert('✅ Enregistré', 'Session d\'irrigation sauvegardée.');
     } catch (e: any) {
       Alert.alert('Erreur', e.message);
     }
   };
 
-  // Score urgence de la dernière session
-  const derniereUrgence = sessions[0]?.scoreUrgence;
+  const sessionTerminees = sessions.filter(s => s.statut === 'terminé');
+  const sessionAVenir = sessions.filter(s => s.statut === 'planifié');
 
   return (
     <View style={styles.container}>
 
-      {/* ── En-tête avec dégradé ── */}
-      <LinearGradient
-        colors={['#0A2342', '#1B5E20', '#0D47A1']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.entete}
-      >
-        <View>
-          <Text style={styles.enteteTitre}>Gestion irrigation</Text>
-          <Text style={styles.enteteSubTitre}>Suivi et recommandations d'arrosage</Text>
+      {/* ── En-tête ── */}
+      <View style={styles.entete}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.enteteTitre}>Irrigation</Text>
+          <Text style={styles.enteteSubTitre}>
+            {parcelleActive
+              ? `${parcelleActive.nom} · ${parcelleActive.culturePrincipale ?? 'Culture'} · ${meteo?.ville ?? 'Inga'}`
+              : 'Aucune parcelle sélectionnée'
+            }
+          </Text>
         </View>
-
-        {/* Bouton Nouvelle session — glass */}
-        <TouchableOpacity
-          style={styles.btnNouvelle}
-          onPress={() => setModalVisible(true)}
-        >
-          <MaterialCommunityIcons name="plus" size={22} color="#fff" />
-          <Text style={styles.btnNouvelleText}>Nouvelle</Text>
+        <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.btnNouvelle}>
+          <MaterialCommunityIcons name="plus" size={20} color="#1976D2" />
         </TouchableOpacity>
-      </LinearGradient>
+      </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
 
-        {/* ── Niveau d'urgence ── */}
-        {derniereUrgence !== undefined && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitre}>Niveau d'urgence</Text>
-            <View style={styles.carteBlanche}>
-              <UrgenceBar score={derniereUrgence} />
-              {sessions[0]?.recommandationProchainDate && (
-                <View style={styles.prochainArrosage}>
-                  <MaterialCommunityIcons name="calendar" size={18} color={Colors.bleu[700]} />
-                  <Text style={styles.prochainArrosageText}>
-                    Prochain arrosage:{' '}
-                    {format(new Date(sessions[0].recommandationProchainDate), 'EEEE dd MMM', { locale: fr })}
+        {/* ── Carte contrôle pompe ── */}
+        <View style={styles.corps}>
+          <LinearGradient
+            colors={['#0D2137', '#0A3D7C']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            style={styles.cartePompe}
+          >
+            {/* En-tête pompe */}
+            <View style={styles.cartePompeEntete}>
+              <View>
+                <Text style={styles.cartePompeType}>MOTO-POMPE</Text>
+                <Text style={styles.cartePompeNom}>Pompe principale</Text>
+              </View>
+              <View style={[styles.badgeStatut, { backgroundColor: pompeActive ? 'rgba(76,175,80,0.2)' : 'rgba(255,255,255,0.1)' }]}>
+                <View style={[styles.badgeStatutPoint, { backgroundColor: pompeActive ? '#4CAF50' : '#9E9E9E' }]} />
+                <Text style={[styles.badgeStatutTexte, { color: pompeActive ? '#4CAF50' : '#9E9E9E' }]}>
+                  {pompeActive ? 'Active' : 'Inactive'}
+                </Text>
+              </View>
+            </View>
+
+            {/* Bouton MARCHE/ARRÊT */}
+            <TouchableOpacity
+              style={[styles.btnPompe, { backgroundColor: pompeActive ? '#00ACC1' : 'rgba(255,255,255,0.1)' }]}
+              onPress={() => setPompeActive(v => !v)}
+            >
+              <MaterialCommunityIcons
+                name="lightning-bolt"
+                size={32}
+                color={pompeActive ? '#fff' : 'rgba(255,255,255,0.5)'}
+              />
+              <Text style={[styles.btnPompeText, { color: pompeActive ? '#fff' : 'rgba(255,255,255,0.5)' }]}>
+                {pompeActive ? 'MARCHE' : 'ARRÊT'}
+              </Text>
+            </TouchableOpacity>
+
+            <Text style={styles.cartePompeConsigne}>
+              {pompeActive
+                ? 'Appuyer pour arrêter · Arrosage en cours'
+                : 'Appuyer pour démarrer · En attente'
+              }
+            </Text>
+
+            {/* Modes */}
+            <View style={styles.modesRow}>
+              {(['Manuel', 'Auto', 'Planifié'] as const).map(m => (
+                <TouchableOpacity
+                  key={m}
+                  style={[styles.modeBtn, modeActif === m && styles.modeBtnActif]}
+                  onPress={() => setModeActif(m)}
+                >
+                  {m === 'Auto' && (
+                    <MaterialCommunityIcons
+                      name="lightning-bolt"
+                      size={14}
+                      color={modeActif === m ? '#fff' : 'rgba(255,255,255,0.6)'}
+                    />
+                  )}
+                  <Text style={[styles.modeBtnTexte, modeActif === m && { color: '#fff', fontWeight: '700' }]}>
+                    {m}
                   </Text>
-                </View>
-              )}
+                </TouchableOpacity>
+              ))}
             </View>
+          </LinearGradient>
+
+          {/* ── Notification automatique ── */}
+          {pompeActive && (
+            <View style={styles.notifAuto}>
+              <MaterialCommunityIcons name="information-outline" size={18} color="#E65100" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.notifAutoTitre}>Démarrage automatique — 06h00</Text>
+                <Text style={styles.notifAutoTexte}>
+                  Aucun arrosage manuel détecté à l'heure planifiée. La pompe a été activée automatiquement par le système.
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* ── Stats en cours ── */}
+          <View style={styles.statsEnCours}>
+            <View style={styles.statEnCoursItem}>
+              <Text style={styles.statEnCoursValeur}>--</Text>
+              <Text style={styles.statEnCoursUnite}>min</Text>
+              <Text style={styles.statEnCoursLabel}>Temps restant</Text>
+            </View>
+            <View style={styles.statEnCoursSep} />
+            <View style={styles.statEnCoursItem}>
+              <Text style={styles.statEnCoursValeur}>--</Text>
+              <Text style={styles.statEnCoursUnite}>L</Text>
+              <Text style={styles.statEnCoursLabel}>Distribués</Text>
+            </View>
+            <View style={styles.statEnCoursSep} />
+            <View style={styles.statEnCoursItem}>
+              <Text style={styles.statEnCoursValeur}>--</Text>
+              <Text style={styles.statEnCoursUnite}>%</Text>
+              <Text style={styles.statEnCoursLabel}>Humidité sol</Text>
+            </View>
+            <TouchableOpacity style={styles.btnRecalculer} onPress={calculerRecom}>
+              <Text style={styles.btnRecalculerTexte}>Recalculer</Text>
+            </TouchableOpacity>
           </View>
-        )}
 
-        {/* ── Conseils d'irrigation ── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitre}>Conseils d'irrigation</Text>
-          {[
-            {
-              icone: 'clock-morning', couleur: Colors.vert[700],
-              texte: 'Arrosez tôt le matin (6h–9h) pour réduire l\'évaporation de 40%.',
-            },
-            {
-              icone: 'thermometer', couleur: Colors.avertissement,
-              texte: `Température actuelle: ${meteo?.temperatureC ? Math.round(meteo.temperatureC) + '°C' : 'N/D'}. ${(meteo?.temperatureC ?? 0) > 32 ? 'Chaleur élevée — augmentez la fréquence.' : 'Température modérée.'}`,
-            },
-            {
-              icone: 'water-check', couleur: Colors.bleu[700],
-              texte: 'Le goutte-à-goutte économise 50% d\'eau vs l\'arrosage manuel.',
-            },
-          ].map((c, i) => (
-            <View key={i} style={styles.conseilItem}>
-              <MaterialCommunityIcons name={c.icone as any} size={20} color={c.couleur} />
-              <Text style={styles.conseilTexte}>{c.texte}</Text>
+          {/* ── Section Analyse IA ── */}
+          <LinearGradient
+            colors={['#0A3D7C', '#0D2137']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            style={styles.carteIA}
+          >
+            <View style={styles.carteIAEntete}>
+              <MaterialCommunityIcons name="cog-outline" size={18} color="rgba(255,255,255,0.7)" />
+              <Text style={styles.carteIATitre}>Analyse IA · Aujourd'hui</Text>
+              <View style={styles.badgeLive}>
+                <Text style={styles.badgeLiveTexte}>LIVE</Text>
+              </View>
             </View>
-          ))}
-        </View>
 
-        {/* ── Historique sessions ── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitre}>Historique ({sessions.length})</Text>
+            {/* Grille cultures */}
+            <View style={styles.culturesGrille}>
+              {[
+                { culture: 'MAÏS', valeur: '--', unite: 'L/plante' },
+                { culture: 'ARACHIDE', valeur: '--', unite: 'L/plante' },
+                { culture: 'TOMATE', valeur: '--', unite: 'L/plante' },
+                { culture: 'MANIOC', valeur: '--', unite: 'L/plante' },
+              ].map((item, i) => (
+                <View key={i} style={styles.cultureItem}>
+                  <Text style={styles.cultureLabel}>{item.culture}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                    <Text style={styles.cultureValeur}>{item.valeur}</Text>
+                    <Text style={styles.cultureUnite}>{item.unite}</Text>
+                  </View>
+                  <View style={styles.cultureBarre} />
+                </View>
+              ))}
+            </View>
+
+            <TouchableOpacity style={styles.btnModifier}>
+              <Text style={styles.btnModifierTexte}>Modifier</Text>
+            </TouchableOpacity>
+          </LinearGradient>
+
+          {/* ── Historique sessions ── */}
+          <Text style={styles.sectionTitre}>Historique sessions</Text>
+
           {sessions.length === 0 ? (
             <View style={styles.etatVide}>
-              <MaterialCommunityIcons name="water-off" size={48} color={Colors.gris[300]} />
+              <MaterialCommunityIcons name="water-off" size={48} color="#E0E0E0" />
               <Text style={styles.etatVideTitre}>Aucune session enregistrée</Text>
-              <TouchableOpacity
-                style={styles.btnVideActionWrap}
-                onPress={() => setModalVisible(true)}
-              >
-                <LinearGradient
-                  colors={['#42A5F5', '#1565C0']}
-                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                  style={styles.btnVideAction}
-                >
-                  <Text style={styles.btnVideActionText}>Enregistrer une session</Text>
-                </LinearGradient>
+              <TouchableOpacity style={styles.btnVideAction} onPress={() => setModalVisible(true)}>
+                <Text style={styles.btnVideActionTexte}>Enregistrer une session</Text>
               </TouchableOpacity>
             </View>
           ) : (
             sessions.map(s => <CarteSession key={s.id} session={s} />)
           )}
-        </View>
 
-        <View style={{ height: 30 }} />
+        </View>
       </ScrollView>
 
-      {/* ── Modal saisie session ── */}
+      {/* ── Modal saisie ── */}
       <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet">
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          {/* En-tête modal */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.modalEntete}>
-            <TouchableOpacity onPress={() => { setModalVisible(false); setRecommandation(null); }}>
-              <MaterialCommunityIcons name="close" size={24} color={Colors.gris[700]} />
+            <TouchableOpacity onPress={() => { setModalVisible(false); setRecommandation(null); }} style={styles.modalBtnFermer}>
+              <MaterialCommunityIcons name="close" size={20} color="#616161" />
             </TouchableOpacity>
-            <Text style={styles.modalTitre}>Session d'irrigation</Text>
-            <View style={{ width: 32 }} />
+            <Text style={styles.modalTitre}>Nouvelle session</Text>
+            <View style={{ width: 36 }} />
           </View>
 
-          <ScrollView
-            style={styles.modalCorps}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Mesures du sol */}
+          <ScrollView style={styles.modalCorps} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+
             <Text style={styles.groupeTitre}>Mesures du sol</Text>
             {[
-              {
-                label: 'Humidité du sol *', key: 'humiditeAvant',
-                unite: '%', aide: '0–100%',
-              },
-              {
-                label: 'Température de l\'air', key: 'temperatureAir',
-                unite: '°C',
-                aide: `Météo: ${meteo?.temperatureC ? Math.round(meteo.temperatureC) + '°C' : 'N/D'}`,
-              },
+              { label: 'Humidité du sol *', key: 'humiditeAvant', unite: '%' },
+              { label: 'Température de l\'air', key: 'temperatureAir', unite: '°C' },
             ].map(f => (
               <View key={f.key} style={styles.champ}>
                 <Text style={styles.champLabel}>{f.label}</Text>
-                {f.aide && <Text style={styles.champAide}>{f.aide}</Text>}
                 <View style={styles.champInputWrap}>
                   <TextInput
                     style={styles.champInput}
@@ -352,78 +316,61 @@ export default function IrrigationScreen() {
                     onChangeText={v => setForm(p => ({ ...p, [f.key]: v }))}
                     keyboardType="decimal-pad"
                     placeholder="0.0"
-                    placeholderTextColor={Colors.gris[400]}
+                    placeholderTextColor="#BDBDBD"
                   />
                   <Text style={styles.champUnite}>{f.unite}</Text>
                 </View>
               </View>
             ))}
 
-            {/* Type de sol */}
             <Text style={styles.groupeTitre}>Type de sol</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ marginBottom: 16 }}
-            >
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
               {TYPES_SOL.map(t => (
                 <TouchableOpacity
                   key={t}
                   style={[styles.chipBtn, form.typeSol === t && styles.chipBtnActif]}
                   onPress={() => setForm(p => ({ ...p, typeSol: t }))}
                 >
-                  <Text style={[
-                    styles.chipBtnText,
-                    form.typeSol === t && { color: '#fff' }
-                  ]}>
-                    {t}
-                  </Text>
+                  <Text style={[styles.chipBtnText, form.typeSol === t && { color: '#fff' }]}>{t}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            {/* Bouton calculer recommandation */}
-            <TouchableOpacity
-              style={styles.btnCalculerWrap}
-              onPress={calculerRecom}
-            >
+            <TouchableOpacity style={styles.btnCalculerWrap} onPress={calculerRecom}>
               <LinearGradient
-                colors={['#42A5F5', '#1565C0']}
+                colors={['#00ACC1', '#00838F']}
                 start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                 style={styles.btnCalculer}
               >
-                <MaterialCommunityIcons name="calculator" size={20} color="#fff" />
-                <Text style={styles.btnCalculerText}>Calculer la recommandation</Text>
+                <MaterialCommunityIcons name="calculator" size={18} color="#fff" />
+                <Text style={styles.btnCalculerTexte}>Calculer la recommandation IA</Text>
               </LinearGradient>
             </TouchableOpacity>
 
-            {/* Résultat recommandation */}
             {recommandation && (
-              <View style={[
-                styles.recomBox,
-                { borderColor: recommandation.scoreUrgence >= 70 ? Colors.critique : Colors.vert[600] }
-              ]}>
-                <UrgenceBar score={recommandation.scoreUrgence} />
-                <Text style={styles.recomJustif}>{recommandation.justification}</Text>
+              <View style={styles.recomBox}>
+                <Text style={styles.recomTitre}>
+                  {recommandation.scoreUrgence >= 70 ? '🚨 Irrigation urgente'
+                    : recommandation.scoreUrgence >= 40 ? '⚠️ Irrigation recommandée'
+                    : '✅ Sol bien hydraté'}
+                </Text>
+                <Text style={styles.recomTexte}>{recommandation.justification}</Text>
                 <View style={styles.recomStats}>
                   <View style={styles.recomStat}>
-                    <Text style={styles.recomStatVal}>
-                      {recommandation.volumeRecommandeLitres.toLocaleString()}L
-                    </Text>
-                    <Text style={styles.recomStatLabel}>Volume recommandé/ha</Text>
+                    <Text style={styles.recomStatVal}>{recommandation.volumeRecommandeLitres?.toLocaleString()}L</Text>
+                    <Text style={styles.recomStatLabel}>Volume/ha</Text>
                   </View>
                   <View style={styles.recomStat}>
                     <Text style={styles.recomStatVal}>J+{recommandation.prochaineDateJours}</Text>
-                    <Text style={styles.recomStatLabel}>Prochain arrosage</Text>
+                    <Text style={styles.recomStatLabel}>Prochain</Text>
                   </View>
                 </View>
               </View>
             )}
 
-            {/* Données de la session */}
-            <Text style={styles.groupeTitre}>Données de la session</Text>
+            <Text style={styles.groupeTitre}>Données session</Text>
             {[
-              { label: 'Volume d\'eau utilisé', key: 'volumeEau', unite: 'litres' },
+              { label: 'Volume d\'eau utilisé', key: 'volumeEau', unite: 'L' },
               { label: 'Durée de l\'arrosage', key: 'duree', unite: 'min' },
             ].map(f => (
               <View key={f.key} style={styles.champ}>
@@ -435,59 +382,43 @@ export default function IrrigationScreen() {
                     onChangeText={v => setForm(p => ({ ...p, [f.key]: v }))}
                     keyboardType="decimal-pad"
                     placeholder="0"
-                    placeholderTextColor={Colors.gris[400]}
+                    placeholderTextColor="#BDBDBD"
                   />
                   <Text style={styles.champUnite}>{f.unite}</Text>
                 </View>
               </View>
             ))}
 
-            {/* Méthode d'arrosage */}
             <Text style={styles.groupeTitre}>Méthode d'arrosage</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ marginBottom: 16 }}
-            >
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
               {METHODES.map(m => (
                 <TouchableOpacity
                   key={m}
                   style={[styles.chipBtn, form.methode === m && styles.chipBtnActif]}
                   onPress={() => setForm(p => ({ ...p, methode: m }))}
                 >
-                  <Text style={[
-                    styles.chipBtnText,
-                    form.methode === m && { color: '#fff' }
-                  ]}>
-                    {m}
-                  </Text>
+                  <Text style={[styles.chipBtnText, form.methode === m && { color: '#fff' }]}>{m}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            {/* Notes */}
             <TextInput
               style={styles.notesInput}
               value={form.notes}
               onChangeText={v => setForm(p => ({ ...p, notes: v }))}
               placeholder="Notes et observations..."
-              placeholderTextColor={Colors.gris[400]}
-              multiline
-              numberOfLines={3}
+              placeholderTextColor="#BDBDBD"
+              multiline numberOfLines={3}
             />
 
-            {/* Bouton sauvegarder */}
-            <TouchableOpacity
-              style={styles.btnSauvegarderWrap}
-              onPress={sauvegarderSession}
-            >
+            <TouchableOpacity style={styles.btnSauvegarderWrap} onPress={sauvegarderSession}>
               <LinearGradient
-                colors={['#42A5F5', '#1565C0']}
+                colors={['#1976D2', '#0D47A1']}
                 start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                 style={styles.btnSauvegarder}
               >
-                <MaterialCommunityIcons name="content-save" size={20} color="#fff" />
-                <Text style={styles.btnSauvegarderText}>Sauvegarder la session</Text>
+                <MaterialCommunityIcons name="content-save" size={18} color="#fff" />
+                <Text style={styles.btnSauvegarderTexte}>Sauvegarder la session</Text>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -500,189 +431,269 @@ export default function IrrigationScreen() {
 }
 
 // ================================================================
-// STYLES COMPLETS
+// CARTE SESSION
+// ================================================================
+function CarteSession({ session }: { session: SessionIrrigation }) {
+  const estTermine = session.statut === 'terminé';
+  const estAVenir = session.statut === 'planifié';
+
+  return (
+    <View style={styles.carteSession}>
+      <View style={styles.carteSessionGauche}>
+        <Text style={styles.carteSessionHeure}>
+          {format(new Date(session.dateIrrigation), 'HH', { locale: fr })}h
+        </Text>
+        <Text style={styles.carteSessionMinutes}>
+          {format(new Date(session.dateIrrigation), 'mm', { locale: fr })}
+        </Text>
+      </View>
+      <View style={styles.carteSessionMilieu}>
+        <Text style={styles.carteSessionCulture}>
+          {session.methodeArrosage ?? 'Irrigation'}
+        </Text>
+        <Text style={styles.carteSessionMethode} numberOfLines={1}>
+          {session.typeSol ?? 'Sol standard'} · {session.commandeIot ? 'Auto-activé' : 'Manuel'}
+        </Text>
+      </View>
+      <View style={styles.carteSessionDroite}>
+        <Text style={[styles.carteSessionBadge, {
+          color: estTermine ? '#4CAF50' : estAVenir ? '#1976D2' : '#FF9800'
+        }]}>
+          {estTermine ? '✓ Terminé' : estAVenir ? 'À venir' : session.statut}
+        </Text>
+        {session.volumeEauLitres && (
+          <Text style={styles.carteSessionVolume}>
+            {session.volumeEauLitres.toLocaleString()} L
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+// ================================================================
+// STYLES
 // ================================================================
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F5F5F5' },
+  container: { flex: 1, backgroundColor: '#F0F4F8' },
 
-  // En-tête dégradé
+  // En-tête
   entete: {
-    paddingTop: 54, paddingBottom: 20,
-    paddingHorizontal: Spacing.base,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-  },
-  enteteTitre: { fontSize: 22, fontWeight: '700', color: '#fff' },
-  enteteSubTitre: { fontSize: 13, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
-
-  // Bouton Nouvelle — glass
-  btnNouvelle: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    paddingHorizontal: 14, paddingVertical: 8,
-    borderRadius: 100,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
-  },
-  btnNouvelleText: { fontSize: 14, color: '#fff', fontWeight: '500' },
-
-  // Sections
-  section: { marginTop: 16, paddingHorizontal: Spacing.base },
-  sectionTitre: {
-    fontSize: 15, fontWeight: '700',
-    color: '#212121', marginBottom: 10,
-  },
-
-  // Carte blanche
-  carteBlanche: {
-    backgroundColor: '#fff', borderRadius: 14,
-    padding: Spacing.base, ...Shadows.sm,
-  },
-
-  // Barre urgence
-  urgenceBarre: {
-    height: 12, backgroundColor: Colors.gris[200],
-    borderRadius: 6, overflow: 'hidden', marginBottom: 6,
-  },
-  urgenceRemplissage: { height: '100%', borderRadius: 6 },
-  urgenceLabel: { fontSize: 14, fontWeight: '600', marginBottom: 8 },
-
-  // Prochain arrosage
-  prochainArrosage: {
     flexDirection: 'row', alignItems: 'center',
-    gap: 6, marginTop: 10,
+    paddingTop: 54, paddingBottom: 14,
+    paddingHorizontal: 20,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1, borderBottomColor: '#F0F0F0',
   },
-  prochainArrosageText: {
-    fontSize: 14, color: Colors.bleu[700],
-    textTransform: 'capitalize',
+  enteteTitre: { fontSize: 20, fontWeight: '800', color: '#1A1A2E' },
+  enteteSubTitre: { fontSize: 12, color: '#9E9E9E', marginTop: 2 },
+  btnNouvelle: {
+    width: 38, height: 38, borderRadius: 10,
+    backgroundColor: '#EEF6FF',
+    alignItems: 'center', justifyContent: 'center',
   },
 
-  // Conseils
-  conseilItem: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-    backgroundColor: '#fff', borderRadius: 10,
-    padding: Spacing.sm, marginBottom: 8, ...Shadows.sm,
+  corps: { padding: 16 },
+
+  // Carte pompe
+  cartePompe: {
+    borderRadius: 18, padding: 20, marginBottom: 14,
   },
-  conseilTexte: { fontSize: 13, color: Colors.noir, flex: 1, lineHeight: 20 },
+  cartePompeEntete: {
+    flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'flex-start', marginBottom: 20,
+  },
+  cartePompeType: { fontSize: 11, color: '#00BCD4', fontWeight: '700', letterSpacing: 1 },
+  cartePompeNom: { fontSize: 20, fontWeight: '700', color: '#fff', marginTop: 2 },
+  badgeStatut: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 12, paddingVertical: 6,
+    borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
+  },
+  badgeStatutPoint: { width: 8, height: 8, borderRadius: 4 },
+  badgeStatutTexte: { fontSize: 13, fontWeight: '600' },
+
+  // Bouton pompe
+  btnPompe: {
+    alignSelf: 'center', width: 110, height: 110,
+    borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+    marginBottom: 14, gap: 6,
+  },
+  btnPompeText: { fontSize: 13, fontWeight: '800', letterSpacing: 1 },
+  cartePompeConsigne: {
+    textAlign: 'center', fontSize: 13,
+    color: 'rgba(255,255,255,0.6)', marginBottom: 20,
+  },
+
+  // Modes
+  modesRow: {
+    flexDirection: 'row', gap: 10, justifyContent: 'center',
+  },
+  modeBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 20, paddingVertical: 10,
+    borderRadius: 20, borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  modeBtnActif: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+  modeBtnTexte: { fontSize: 14, color: 'rgba(255,255,255,0.6)', fontWeight: '500' },
+
+  // Notif automatique
+  notifAuto: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+    backgroundColor: '#FFF3E0',
+    borderRadius: 12, padding: 14, marginBottom: 14,
+    borderWidth: 1, borderColor: '#FFE0B2',
+  },
+  notifAutoTitre: { fontSize: 13, fontWeight: '700', color: '#E65100', marginBottom: 4 },
+  notifAutoTexte: { fontSize: 13, color: '#BF360C', lineHeight: 18 },
+
+  // Stats en cours
+  statsEnCours: {
+    backgroundColor: '#fff', borderRadius: 14,
+    padding: 16, marginBottom: 14,
+    flexDirection: 'row', alignItems: 'center',
+    ...Shadows.sm,
+  },
+  statEnCoursItem: { flex: 1, alignItems: 'center' },
+  statEnCoursValeur: { fontSize: 22, fontWeight: '800', color: '#1A1A2E' },
+  statEnCoursUnite: { fontSize: 12, color: '#9E9E9E', marginTop: -2 },
+  statEnCoursLabel: { fontSize: 11, color: '#9E9E9E', marginTop: 4 },
+  statEnCoursSep: { width: 1, height: 40, backgroundColor: '#F0F0F0' },
+  btnRecalculer: { paddingHorizontal: 10, paddingVertical: 6 },
+  btnRecalculerTexte: { fontSize: 13, color: '#1976D2', fontWeight: '600' },
+
+  // Carte IA
+  carteIA: {
+    borderRadius: 18, padding: 18, marginBottom: 20,
+  },
+  carteIAEntete: {
+    flexDirection: 'row', alignItems: 'center',
+    gap: 8, marginBottom: 16,
+  },
+  carteIATitre: { flex: 1, fontSize: 15, fontWeight: '700', color: '#fff' },
+  badgeLive: {
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    paddingHorizontal: 8, paddingVertical: 3,
+    borderRadius: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+  },
+  badgeLiveTexte: { fontSize: 11, color: '#fff', fontWeight: '700', letterSpacing: 1 },
+
+  // Grille cultures
+  culturesGrille: {
+    flexDirection: 'row', flexWrap: 'wrap', gap: 10,
+  },
+  cultureItem: {
+    width: (SW - 32 - 36 - 10) / 2,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 12, padding: 14,
+  },
+  cultureLabel: { fontSize: 11, color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: 0.5, marginBottom: 6 },
+  cultureValeur: { fontSize: 26, fontWeight: '800', color: '#fff' },
+  cultureUnite: { fontSize: 13, color: 'rgba(255,255,255,0.6)' },
+  cultureBarre: { height: 3, backgroundColor: '#4CAF50', borderRadius: 2, marginTop: 10, width: '100%', opacity: 0.6 },
+  btnModifier: { alignSelf: 'flex-end', marginTop: 12 },
+  btnModifierTexte: { fontSize: 13, color: '#00BCD4', fontWeight: '600' },
+
+  // Section titre
+  sectionTitre: { fontSize: 16, fontWeight: '700', color: '#1A1A2E', marginBottom: 12 },
 
   // Carte session
   carteSession: {
     backgroundColor: '#fff', borderRadius: 14,
-    padding: Spacing.sm, marginBottom: Spacing.sm, ...Shadows.sm,
+    padding: 16, marginBottom: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    ...Shadows.sm,
   },
-  carteSessionEntete: {
-    flexDirection: 'row', alignItems: 'center',
-    gap: Spacing.sm, marginBottom: 8,
-  },
-  carteSessionIcon: {
-    width: 44, height: 44, borderRadius: 22,
-    backgroundColor: Colors.bleu[50],
-    alignItems: 'center', justifyContent: 'center',
-  },
-  carteSessionInfo: { flex: 1 },
-  carteSessionDate: {
-    fontSize: 14, fontWeight: '600',
-    color: Colors.noir, textTransform: 'capitalize',
-  },
-  carteSessionStatut: { fontSize: 12, color: Colors.gris[500] },
-  statutBadge: { borderRadius: 100, paddingHorizontal: 10, paddingVertical: 4 },
-  statutBadgeText: { fontSize: 12, fontWeight: '600' },
-  carteSessionStats: {
-    flexDirection: 'row', justifyContent: 'space-around',
-    paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.gris[200],
-  },
-  statItem: { alignItems: 'center' },
-  statValeur: { fontSize: 18, fontWeight: '700', color: Colors.bleu[700] },
-  statLabel: { fontSize: 11, color: Colors.gris[500] },
+  carteSessionGauche: { alignItems: 'center', minWidth: 36 },
+  carteSessionHeure: { fontSize: 18, fontWeight: '800', color: '#1A1A2E' },
+  carteSessionMinutes: { fontSize: 13, color: '#9E9E9E' },
+  carteSessionMilieu: { flex: 1 },
+  carteSessionCulture: { fontSize: 14, fontWeight: '600', color: '#1A1A2E' },
+  carteSessionMethode: { fontSize: 12, color: '#9E9E9E', marginTop: 3 },
+  carteSessionDroite: { alignItems: 'flex-end' },
+  carteSessionBadge: { fontSize: 13, fontWeight: '700' },
+  carteSessionVolume: { fontSize: 13, color: '#9E9E9E', marginTop: 3 },
 
   // État vide
   etatVide: { alignItems: 'center', paddingVertical: 40 },
-  etatVideTitre: {
-    fontSize: 16, fontWeight: '600',
-    color: Colors.gris[600], marginTop: 12,
+  etatVideTitre: { fontSize: 15, color: '#9E9E9E', marginTop: 12 },
+  btnVideAction: {
+    marginTop: 14, backgroundColor: '#1976D2',
+    paddingHorizontal: 24, paddingVertical: 12, borderRadius: 100,
   },
-  btnVideActionWrap: { marginTop: 14, borderRadius: 100, overflow: 'hidden' },
-  btnVideAction: { paddingHorizontal: 24, paddingVertical: 12, borderRadius: 100 },
-  btnVideActionText: { fontSize: 14, color: '#fff', fontWeight: '600' },
+  btnVideActionTexte: { fontSize: 14, color: '#fff', fontWeight: '600' },
 
   // Modal
   modalEntete: {
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between',
-    padding: Spacing.base,
-    paddingTop: Platform.OS === 'ios' ? 56 : Spacing.base,
-    borderBottomWidth: 1, borderBottomColor: Colors.gris[200],
+    padding: 20, paddingTop: Platform.OS === 'ios' ? 56 : 20,
     backgroundColor: '#fff',
+    borderBottomWidth: 1, borderBottomColor: '#F0F0F0',
   },
-  modalTitre: { fontSize: 18, fontWeight: '600', color: Colors.noir },
-  modalCorps: { flex: 1, padding: Spacing.base, backgroundColor: Colors.gris[50] },
+  modalBtnFermer: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: '#F5F5F5',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  modalTitre: { fontSize: 17, fontWeight: '700', color: '#1A1A2E' },
+  modalCorps: { flex: 1, padding: 20, backgroundColor: '#F8F9FA' },
 
-  // Groupes et champs
-  groupeTitre: {
-    fontSize: 15, fontWeight: '700',
-    color: Colors.noir, marginTop: 16, marginBottom: 8,
-  },
-  champ: { marginBottom: 12 },
-  champLabel: { fontSize: 14, fontWeight: '500', color: Colors.noir, marginBottom: 4 },
-  champAide: { fontSize: 11, color: Colors.gris[500], marginBottom: 4 },
+  groupeTitre: { fontSize: 15, fontWeight: '700', color: '#1A1A2E', marginTop: 16, marginBottom: 10 },
+  champ: { marginBottom: 14 },
+  champLabel: { fontSize: 14, fontWeight: '500', color: '#424242', marginBottom: 6 },
   champInputWrap: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: '#fff', borderRadius: 10,
-    borderWidth: 1.5, borderColor: Colors.gris[300],
-    paddingHorizontal: 12,
+    borderWidth: 1.5, borderColor: '#E0E0E0',
+    paddingHorizontal: 14,
   },
-  champInput: { flex: 1, fontSize: 17, color: Colors.noir, paddingVertical: 12 },
-  champUnite: { fontSize: 13, color: Colors.gris[500] },
+  champInput: { flex: 1, fontSize: 16, color: '#1A1A2E', paddingVertical: 13 },
+  champUnite: { fontSize: 13, color: '#9E9E9E' },
 
-  // Chips type sol / méthode
   chipBtn: {
     paddingHorizontal: 14, paddingVertical: 8,
-    borderRadius: 100, borderWidth: 1.5,
-    borderColor: Colors.gris[300],
+    borderRadius: 100, borderWidth: 1.5, borderColor: '#E0E0E0',
     marginRight: 8, backgroundColor: '#fff',
   },
-  chipBtnActif: {
-    backgroundColor: Colors.vert[800],
-    borderColor: Colors.vert[800],
-  },
-  chipBtnText: { fontSize: 13, fontWeight: '500', color: Colors.gris[700] },
+  chipBtnActif: { backgroundColor: '#1976D2', borderColor: '#1976D2' },
+  chipBtnText: { fontSize: 13, fontWeight: '500', color: '#616161' },
 
-  // Bouton calculer
-  btnCalculerWrap: { borderRadius: 100, overflow: 'hidden', marginBottom: 12 },
+  btnCalculerWrap: { borderRadius: 12, overflow: 'hidden', marginBottom: 14 },
   btnCalculer: {
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: 8, paddingVertical: 14,
   },
-  btnCalculerText: { fontSize: 15, fontWeight: '600', color: '#fff' },
+  btnCalculerTexte: { fontSize: 15, fontWeight: '600', color: '#fff' },
 
-  // Box recommandation
   recomBox: {
-    borderWidth: 2, borderRadius: 14,
-    padding: Spacing.base, marginBottom: 16,
-    backgroundColor: '#fff',
+    backgroundColor: '#EEF6FF', borderRadius: 12,
+    padding: 14, marginBottom: 16,
+    borderWidth: 1, borderColor: '#BBDEFB',
   },
-  recomJustif: {
-    fontSize: 14, color: Colors.noir,
-    marginVertical: 10, lineHeight: 20,
-  },
-  recomStats: { flexDirection: 'row', justifyContent: 'space-around' },
+  recomTitre: { fontSize: 14, fontWeight: '700', color: '#1565C0', marginBottom: 6 },
+  recomTexte: { fontSize: 13, color: '#424242', lineHeight: 20, marginBottom: 12 },
+  recomStats: { flexDirection: 'row', gap: 20 },
   recomStat: { alignItems: 'center' },
-  recomStatVal: { fontSize: 20, fontWeight: '700', color: Colors.bleu[700] },
-  recomStatLabel: { fontSize: 11, color: Colors.gris[500] },
+  recomStatVal: { fontSize: 20, fontWeight: '800', color: '#1565C0' },
+  recomStatLabel: { fontSize: 11, color: '#9E9E9E' },
 
-  // Notes
   notesInput: {
     backgroundColor: '#fff', borderRadius: 10,
-    borderWidth: 1.5, borderColor: Colors.gris[300],
-    padding: 12, fontSize: 14, color: Colors.noir,
+    borderWidth: 1.5, borderColor: '#E0E0E0',
+    padding: 12, fontSize: 14, color: '#1A1A2E',
     minHeight: 80, textAlignVertical: 'top', marginBottom: 16,
   },
 
-  // Bouton sauvegarder
-  btnSauvegarderWrap: { borderRadius: 100, overflow: 'hidden' },
+  btnSauvegarderWrap: { borderRadius: 12, overflow: 'hidden' },
   btnSauvegarder: {
-    paddingVertical: 16, flexDirection: 'row',
-    alignItems: 'center', justifyContent: 'center', gap: 8,
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 8, paddingVertical: 16,
   },
-  btnSauvegarderText: { fontSize: 16, fontWeight: '600', color: '#fff' },
+  btnSauvegarderTexte: { fontSize: 15, fontWeight: '700', color: '#fff' },
 });
